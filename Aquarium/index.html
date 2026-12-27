@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+  <title>一池四时</title>
+  <link href="style.css" rel="stylesheet">
+  <link href="controls.css" rel="stylesheet">
+</head>
+<body>
+  <div id="pond"><canvas id="water"></canvas><canvas id="life"></canvas></div>
+  <main id="ui" aria-label="一池四时"></main>
+  <output id="message" hidden></output>
+  <script>
+    window.pondQueue=[];
+    window.wallpaperPropertyListener={applyUserProperties(p){window.pondQueue.push(p)}};
+  </script>
+  <script src="src/pond.js"></script>
+  <script src="src/creatures.js"></script>
+  <script src="src/fish-shader.js"></script>
+  <script src="src/water-shader.js"></script>
+  <script src="src/climate.js"></script>
+  <script src="src/shore-shader.js"></script>
+  <script src="src/shore.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/effects.js"></script>
+  <script src="src/apps.js"></script>
+  <script src="src/controls.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
