@@ -23,7 +23,7 @@
    if(query.has('probe')){prefs.season=0;prefs.duration=15;}
    if(proof){
      if(query.has('season'))prefs.season=Pond.clamp(Number(query.get('season'))|0,0,3);
-     if(query.has('stock'))prefs.stock=query.get('stock').split(',').map((kind,i)=>({kind:Number(kind),seed:(i+3)*317,bites:16,born:start-1800000,last:start-60000,name:''}));
+     if(query.has('stock'))prefs.stock=query.get('stock').split(',').map((kind,i)=>({...Pond.fry({kind:Number(kind),seed:(i+3)*317},start-1800000),bites:40,last:start-Pond.mealInterval,growth:1,affection:100}));
      if(query.has('sharpness'))prefs.sharpness=Pond.clamp(+query.get('sharpness'));
      if(query.has('water'))prefs.water=Pond.clamp(+query.get('water'),.36,.62);
      if(query.has('apps'))prefs.apps=query.get('apps');
@@ -59,8 +59,7 @@
    const state={prefs,climate,world,canvas,renderer,effects,bubbles,host,engine,toast,send,dirty,save,proof,
      startup:{enabled:false,available:false,hint:'正在读取 Windows 启动项…'},
      get season(){return season;},get desktop(){return desktop;},get portrait(){return shape;},
-     choose,arrange,size,highlight,setMode,reveal,requestApps};
-   function requestApps(){if(host)send('refresh');}
+     choose,arrange,size,highlight,setMode,reveal};
    function reveal(){send('preview');}
    function setMode(mode){prefs.apps=mode;arrange(false);dirty();menu?.update();send('appMode',{mode});}
    function arrange(open){world.pointer();bubbles.arrange(open);menu?.update();if(open) menu?.close();}
@@ -207,7 +206,8 @@
      if(twice&&prefs.feedOnClick){
        lastWater=null;
        if(!world.fish.length)toast('池里还没有鱼，可以点小屋去鱼市挑一尾。');
-       else world.feed(x,y,Math.min(18,Math.max(7,Math.ceil(world.fish.length*.6))));
+       else if(!world.feed(x,y,Math.min(18,Math.max(7,Math.ceil(world.fish.length*.6))))&&world.nextMeal>0)
+         toast('鱼儿都吃饱了 · 距下次喂食 '+Pond.mealCountdown(world.nextMeal),2000);
      }else{
        lastWater={x,y,ms};world.ring(x,y,.35);
      }

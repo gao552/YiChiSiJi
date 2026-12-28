@@ -92,26 +92,27 @@ const FishBook=(()=>{
     while(!seed||prefs.stock.some(r=>r.seed===seed));
     return {kind,seed};
   }
+  const mealInterval=10*60*1000;
   const temperaments=[
-    {label:'亲人',gain:20,threshold:30,range:.62,pace:1.24},
-    {label:'好奇',gain:15,threshold:36,range:.55,pace:1.35},
-    {label:'温和',gain:13,threshold:42,range:.46,pace:1.04},
-    {label:'慢热',gain:10,threshold:50,range:.40,pace:.94}
+    {label:'亲人',gain:5,threshold:30,range:.62,pace:1.24},
+    {label:'好奇',gain:4,threshold:36,range:.55,pace:1.35},
+    {label:'温和',gain:3,threshold:42,range:.46,pace:1.04},
+    {label:'慢热',gain:3,threshold:50,range:.40,pace:.94}
   ];
+  const roll=({kind,seed},i)=>mix32(seed+Math.imul(kind+23,0x51ed270b)+Math.imul(i,0x9e3779b9))/4294967296;
   const memo=new WeakMap();
   function traits(record){
     const {kind,seed}=record,known=memo.get(record);
     if(known&&known.seed===seed&&known.kind===kind)return known;
     const type=types[kind];
-    const r=i=>mix32(seed+Math.imul(kind+23,0x51ed270b)+Math.imul(i,0x9e3779b9))/4294967296;
+    const r=i=>roll(record,i);
     const size=r(1),tone=r(2)*2-1,pattern=r(3),luster=r(4);
     const cap10=10*type.cap,max10=Math.round(cap10*(.70+.30*size));
     const grade=luster>.965?3:luster>.79?2:luster>.47?1:0;
     const value=Math.round(type.cost*(1.22+.49*size+.13*pattern+[0,.14,.38,.85][grade]));
-    const seconds=Math.round((225+type.cost*.71)*(.89+.22*r(5)));
-    const meals=8+Math.floor(r(6)*4)+Math.floor(type.cost/460);
+    const meals=20+Math.floor(r(6)*6)+Math.floor(type.cost/240);
     const temperament=temperaments[Math.floor(r(7)*temperaments.length)];
-    const result={kind,seed,max10,tone,pattern,ink:r(8)*128,grade,luster,value,seconds,meals,temperament,
+    const result={kind,seed,max10,tone,pattern,ink:r(8)*128,grade,luster,value,meals,temperament,
       finish:['素鳞','珠光','流彩','鎏金'][grade],
       color:(tone<-.33?'冷调':tone>.33?'暖调':'本色')+' · '+(pattern<.33?'细纹':pattern>.67?'浓纹':'柔纹')};
     memo.set(record,result);
@@ -126,30 +127,46 @@ const FishBook=(()=>{
   const code=seed=>(seed>>>0).toString(16).padStart(8,'0').toUpperCase();
   const cm=n=>(n/10).toFixed(1).replace(/\.0$/,'');
   function fry({kind,seed},now,name=''){
-    return {kind,seed,name:cleanName(name),born:now,bites:0,last:0,locked:false,raised:false};
+    return {kind,seed,name:cleanName(name),born:now,bites:0,last:0,locked:false,growth:0,affection:0};
   }
-  // Time in the tank is independent of speed, FPS, seasons and wallpaper visibility.
-  // A meal only counts once the animal has actually caught the food.
-  function grown(rec,now=Date.now()){
-    if(rec.raised)return 1;
-    const g=traits(rec);
-    // Time alone can grow a fry into a juvenile. The last part needs care.
-    const passive=Math.min(.65,Math.max(0,now-rec.born)/(g.seconds*1000));
-    return Math.min(1,passive+rec.bites/g.meals);
+  // Freeze the old progress once, before switching to meal-only growth.
+  function migrateCare(rec,raised,now){
+    const cost=types[rec.kind].cost;
+    const seconds=Math.round((225+cost*.71)*(.89+.22*roll(rec,5)));
+    const meals=8+Math.floor(roll(rec,6)*4)+Math.floor(cost/460);
+    const passive=Math.min(.65,Math.max(0,now-rec.born)/(seconds*1000));
+    rec.growth=raised?1:Math.min(1,passive+rec.bites/meals);
+    const oldGain=[20,15,13,10][Math.floor(roll(rec,7)*4)];
+    rec.affection=Math.min(100,rec.bites*oldGain);
   }
-  const bond=rec=>Math.min(100,rec.bites*traits(rec).temperament.gain);
+  const bond=rec=>rec.affection;
   const friendly=rec=>bond(rec)>=traits(rec).temperament.threshold;
-  const hunger=(rec,now)=>rec.bites?Math.max(0,6000-(now-rec.last)):0;
+  // Only appetite recovers with wall time, including time away from the desktop.
+  const waitForMeal=(rec,now=Date.now())=>rec.bites?Math.max(0,mealInterval-Math.max(0,now-rec.last)):0;
+  const hunger=(rec,now=Date.now())=>Math.floor(100*(mealInterval-waitForMeal(rec,now))/mealInterval);
+  function mealCountdown(wait){
+    const seconds=Math.ceil(wait/1000);
+    return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  }
+  function eat(rec,now){
+    if(waitForMeal(rec,now)>0)return false;
+    const g=traits(rec);
+    rec.bites++;rec.last=now;
+    const next=rec.growth+1/g.meals;
+    rec.growth=next>=1-1e-9?1:next;
+    rec.affection=Math.min(100,rec.affection+g.temperament.gain);
+    return true;
+  }
   function life(rec,now=Date.now()){
-    const g=traits(rec),p=grown(rec,now),adult=p>=1,affection=bond(rec);
+    const g=traits(rec),p=rec.growth,adult=p>=1,affection=bond(rec);
     const stage=rec.kind===10?(adult?'成龟':'幼龟'):adult?'成鱼':p<.26?'鱼苗':'幼鱼';
     const fry10=rec.kind===10?28:Math.max(4,Math.min(16,Math.round(g.max10*.055)));
     const len10=adult?g.max10:Math.min(g.max10-1,Math.round(fry10+(g.max10-fry10)*p));
     const bitesLeft=Math.max(0,Math.ceil((1-p)*g.meals-1e-9));
-    return {stage,adult,p,len10,bitesLeft,percent:Math.floor(100*p),affection,
+    return {stage,adult,p,len10,bitesLeft,percent:Math.floor(100*p+1e-9),affection,hunger:hunger(rec,now),
       feeling:affection===100?'形影不离':friendly(rec)?'认得你了':affection?'渐渐熟悉':'初次见面'};
   }
   return {categories,types,limit,initialBalance,newSeed,market,offer,traits,nameFor,cleanName,code,cm,
-    fry,grown,bond,friendly,hunger,life};
+    fry,migrateCare,mealInterval,waitForMeal,mealCountdown,hunger,eat,bond,friendly,life};
 })();
 if(typeof module!=='undefined')module.exports=FishBook;

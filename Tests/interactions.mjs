@@ -27,6 +27,7 @@ export async function exercise(state,menu,step,paint,which){
   }
   function tap(x,y){pointer('down',x,y);pointer('up',x,y);}
   function advance(n){for(let i=0;i<n;i++)step(1/30);menu.clock();}
+  function skipTo(now){w.step(0,now);menu.clock();}
   function fits(label){
     const body=$('#body'),panel=$('#panel'),rect=panel.getBoundingClientRect();
     assert(rect.right<=innerWidth&&rect.height<=innerHeight&&body.scrollWidth<=body.clientWidth+1&&
@@ -83,7 +84,7 @@ export async function exercise(state,menu,step,paint,which){
     const legacy=JSON.stringify({stock:[{kind:3,seed:987,age:12,name:'白露',bites:5,last:w.now}],version:1,apps:'sparse'});
     localStorage.setItem(key,legacy);
     const old=archive.load(w.now);
-    assert(old.stock[0].name==='白露'&&old.stock[0].raised&&archive.write(old)&&localStorage.getItem(archive.backup)===legacy,'V1 backup');
+    assert(old.stock[0].name==='白露'&&old.stock[0].growth===1&&archive.write(old)&&localStorage.getItem(archive.backup)===legacy,'V1 backup');
     w.persist=next=>archive.write(next);
     w.dirty=()=>archive.write(prefs);
     assert(all('#dock button').map(b=>b.dataset.act).join(',')==='grid,toggle','only grid and settings in dock');
@@ -91,6 +92,31 @@ export async function exercise(state,menu,step,paint,which){
     assert(!menu.opened,'old roof position is now open sky');
     tap(w.width*w.view.screenX(336/1672),w.line*w.view.screenY(393/539));
     assert(menu.opened&&all('.offer').length===12,'house opens butterflyfish');
+    assert(all('#tabs button').map(b=>b.textContent).join(',')==='鱼池,四季,应用,设置','pond is the first tab');
+    assert(all('.fishTabs button').map(b=>b.dataset.act).join(',')==='modeFish@shop,modeFish@mine'&&!$('#foot button'),'market and fish list with no return button');
+    if(which==='release'){
+      click('modeFish@mine');fits('pond roster');
+      assert(!$('#foot button')&&all('[data-appetite]').every(e=>e.textContent==='可喂食'),'all new fry are hungry');
+      click('inspect@0');type('团子');click('keep');
+      assert(!el('askRelease'),'locked fish protected');
+      click('keep');click('askRelease');fits('release confirmation');
+      assert(!el('sell')&&$('.sendOff').textContent.includes('团子')&&$('.releaseNote').textContent.includes('无法找回'),'release identifies the fry and warns of loss');
+      assert(restore().stock.length===2&&w.fish.length===2,'no change before confirmation');
+      click('cancelDeparture');assert(!!el('askRelease')&&w.fish.length===2,'cancel keeps this fish');
+      click('askRelease');tap(w.width*.02,w.line*.15);
+      assert(!menu.opened&&w.fish.length===2,'desktop dismisses the panel without releasing');
+      menu.open('fish');click('inspect@0');click('askRelease');click('tab@season');click('tab@fish');
+      assert(!el('release')&&all('.petRow').length===2,'leaving the tab cancels confirmation');
+      click('inspect@0');click('askRelease');click('release');
+      const kept=restore();
+      assert(kept.stock.length===1&&kept.stock[0].kind===1&&kept.market.coins===initial&&all('.petRow').length===1,'only the chosen fry leaves, no income');
+      click('inspect@0');click('askRelease');click('release');
+      assert(restore().stock.length===0&&!!$('.fishEmpty'),'empty pond can return to market');
+      click('modeFish@shop');click('pick@13');type('小荷');click('buy');
+      assert(restore().stock[0].name==='小荷','can adopt after emptying the pond');
+      menu.open('fish');click('inspect@0');click('askRelease');
+      $('#message').hidden=true;paint(.03);return log;
+    }
     for(const [i,group] of Pond.categories.entries()){
       click('filterFish@'+i);
       assert(all('.offer').length===Pond.types.filter(t=>t.group===i).length,group);
@@ -109,33 +135,50 @@ export async function exercise(state,menu,step,paint,which){
     tap(f.x,f.y);assert(!$('#greet').hidden&&menu.fish.greet===f&&!w.food.length,'single click greets');
     if(which==='greet'){advance(6);paint(.03);return log;}
     click('visit');fits('young profile');
-    assert(!el('askSale'),'no sale for fry');
+    assert(!el('askSale')&&el('askRelease'),'fry can be released but not sold');
     type('春分');click('writeName');
     assert(restore().stock[index].name==='春分','renamed');
     click('hand');advance(45);
     assert(f.record.bites===1&&Pond.bond(f.record)>0,'first meal landed');
-    tap(f.x,f.y);assert(el('snack').disabled,'hand feeding cooldown');
-    advance(190);
+    tap(f.x,f.y);assert(el('snack').disabled&&el('snack').textContent.includes('已饱'),'hand feeding cooldown');
+    click('visit');assert(el('hand').disabled&&$('.appetite em').textContent==='0 / 100','full belly in profile');
+    const first=Pond.bond(f.record),size=f.growth;
+    skipTo(f.record.last+Pond.mealInterval/2);
+    assert(el('hand').textContent.includes('5:00')&&$('.appetite em').textContent==='50 / 100','appetite bar and countdown advance');
+    assert(restore().stock[index].affection===first&&f.growth===size&&!Pond.friendly(f.record),'no passive growth or affection');
+    if(which==='appetite'){
+      $('#body').scrollTop=$('#body').scrollHeight;
+      $('#message').hidden=true;paint(.03);return log;
+    }
+    skipTo(f.record.last+Pond.mealInterval-1);assert(el('hand').disabled,'one millisecond before next meal');
+    skipTo(f.record.last+Pond.mealInterval);
+    assert(!el('hand').disabled&&$('.appetite em').textContent==='100 / 100','ready on time');
+    tap(w.width*.03,w.line*.3);tap(f.x,f.y);
     click('snack');advance(48);
-    assert(Pond.friendly(f.record),'recognition after two snacks for friendly temperament');
+    assert(f.record.bites===2&&!Pond.friendly(f.record),'two snacks no longer enough for recognition');
+    const t=f.genes.temperament;
+    function anotherMeal(){
+      skipTo(f.record.last+Pond.mealInterval);
+      menu.open('fish');click('inspect@'+index);click('hand');advance(60);
+    }
+    for(let n=2;n<Math.ceil(t.threshold/t.gain);n++)anotherMeal();
+    assert(Pond.friendly(f.record),'recognition after repeated care');
     const x=f.x+w.width*.145,y=f.y;
     for(let i=0;i<100;i++){pointer('move',x,y);step(1/30);}
     assert(f.following&&Math.hypot(f.x-x,f.y-y)<w.width*.095,'pointer following');
     pointer('leave',x,y);advance(1);
     assert(!f.following,'pointer leaves');
-    for(let n=0;n<14&&f.growth<1;n++){
-      advance(195);
-      menu.open('fish');click('inspect@'+index);click('hand');advance(60);
-    }
-    assert(f.growth===1&&Pond.bond(f.record)===100,'fed into adulthood');
+    for(let n=f.record.bites;n<f.genes.meals;n++)anotherMeal();
+    assert(f.growth===1&&f.record.bites===f.genes.meals,'fed into adulthood');
     menu.open('fish');click('inspect@'+index);fits('adult profile');
     assert($('#portrait').src===grownImage,'identical to original adult preview');
     click('pose@1');assert($('#portrait').src!==grownImage,'can revisit fry appearance');
     click('pose@0');click('keep');
-    assert(restore().stock[index].locked&&!el('askSale'),'keepsake cannot be sold');
-    click('keep');click('askSale');fits('sale');
+    assert(restore().stock[index].locked&&!el('askSale')&&!el('askRelease'),'keepsake protected from sale and release');
+    click('keep');click('askRelease');assert(!!el('release')&&!el('sell'),'adult release differs from sale');
+    click('cancelDeparture');click('askSale');fits('sale');
     assert(restore().stock.length===index+1,'confirmation before sale');
-    click('cancelSale');assert(w.fish.includes(f),'sale cancellation');
+    click('cancelDeparture');assert(w.fish.includes(f),'sale cancellation');
     click('askSale');click('sell');
     const income=initial-f.type.cost+f.genes.value;
     assert(restore().market.coins===income&&restore().stock.length===index&&!w.fish.includes(f),'sale paid once');
@@ -152,6 +195,14 @@ export async function exercise(state,menu,step,paint,which){
     assert(range?.value==='25','soft defaults');
     range.value='75';range.dispatchEvent(new Event('input',{bubbles:true}));
     assert(prefs.sharpness===.75,'live sharpness change');
+    click('tab@apps');fits('compact bubble controls');
+    assert(!$('#lookup,#matches,.found')&&!$('#foot button')&&all('#body h3').map(e=>e.textContent).join()==='应用气泡','no app search or duplicate tools');
+    assert(all('#body input').map(e=>e.dataset.range).join(',')==='bubbleSize,bubbleSpeed,opacity','three app sliders');
+    for(const [key,value] of [['bubbleSize',90],['bubbleSpeed',120],['opacity',75]]){
+      const input=$('[data-range="'+key+'"]');
+      input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));
+      assert(prefs[key]===value/100&&input.nextElementSibling.textContent===value+'%',key+' still updates live');
+    }
     click('tab@settings');assert(!$('#body').textContent.includes('暂停'),'no pause item');
     fits('settings with startup preference');
     const login=$('#loginStartup');

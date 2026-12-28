@@ -46,7 +46,7 @@ check('Old preferences, names, feeding history and mature state migrate once',()
     {kind:10,name:'小龟',age:0,bites:1,seed:191,last:start-5}
   ],season:-2,water:.41,apps:'off',fishNames:true};
   const p=sanitize(old,start);
-  assert.equal(p.version,2);assert.equal(p.sharpness,.25);
+  assert.equal(p.version,3);assert.equal(p.sharpness,.25);
   assert.deepEqual([p.season,p.water,p.apps,p.fishNames],[-2,.41,'off',true]);
   assert.equal(p.stock.length,2);assert.equal(p.stock[0].name,'明月');
   assert.equal(p.stock[0].seed,789);assert.equal(p.stock[1].bites,1);
@@ -54,6 +54,21 @@ check('Old preferences, names, feeding history and mature state migrate once',()
   p.market.coins=0;
   assert.deepEqual(sanitize(copy(p),start),p);
   assert.equal(sanitize({version:1,stock:[]},start).stock.length,0);
+});
+check('V2 progress and affection freeze exactly once, with an untouched backup',()=>{
+  const old=defaults(start,123);old.version=2;old.market.coins=579;
+  old.stock=[{kind:0,seed:13091,bites:2,born:start-50000,last:start-5000,name:'松子',locked:true},
+    {kind:1,seed:13093,bites:0,born:start-1000,last:0,raised:true}];
+  const legacy=JSON.stringify(old),db=new Map([['pond',legacy],['pond:before-1.2','original']]);
+  const archive=new P.Archive(()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}),'pond');
+  const migrated=archive.load(start),[a,b]=migrated.stock;
+  assert.equal(a.growth,.3350890393779784);assert.equal(bond(a),40);
+  assert.ok(friendly(a)&&a.locked);assert.equal(b.growth,1);
+  assert.deepEqual(migrated.market,old.market);assert.ok(archive.write(migrated));
+  assert.equal(db.get('pond:before-1.2'),'original');assert.equal(db.get(archive.backup),legacy);
+  assert.deepEqual(archive.load(start+86400000),migrated);
+  assert.ok(P.eat(a,start+86400000));assert.equal(bond(a),45);
+  assert.ok(archive.write(migrated));assert.equal(db.get(archive.backup),legacy);
 });
 check('48 stable IDs, 12 butterflyfishes and distinct catalogue entries',()=>{
   assert.deepEqual(types.slice(0,12).map(x=>x.mesh),[0,0,0,0,1,2,1,3,3,4,5,0]);
@@ -113,9 +128,9 @@ check('A failed save leaves coins, inventory, name and offer untouched',()=>{
   assert.ok(w.buy(canBuy(w),'小满').error);
   assert.deepEqual(w.prefs,before);assert.equal(w.fish.length,0);
   ok=true;const f=w.buy(canBuy(w),'小满').fish;ok=false;
-  f.record.bites=99;const prior=copy(w.prefs);
+  f.record.growth=1;const prior=copy(w.prefs);
   assert.equal(w.edit(f,{name:'已改名'}),false);
-  assert.ok(w.sell(f).error);assert.deepEqual(w.prefs,prior);
+  assert.ok(w.sell(f).error);assert.ok(w.release(f).error);assert.deepEqual(w.prefs,prior);
   assert.equal(w.fish[0],f);
 });
 check('Insufficient coins, invalid offers and a full tank cannot charge the owner',()=>{
@@ -128,17 +143,26 @@ check('Insufficient coins, invalid offers and a full tank cannot charge the owne
   const prev=copy(w.prefs);assert.ok(w.buy(canBuy(w)).error);
   assert.deepEqual(w.prefs,prev);assert.equal(w.fish.length,64);
 });
-check('Elapsed time cannot finish raising an unfed fish. Meals and adult length are capped',()=>{
+check('An unfed fry stays a fry indefinitely. Every full interval allows one real meal',()=>{
   const w=tank(),f=w.buy(canBuy(w)).fish;
   const baby=life(f.record,w.now);
   w.step(1/60,w.now+1000*86400*60);
-  const juvenile=life(f.record,w.now);
-  assert.ok(juvenile.len10>baby.len10);assert.equal(juvenile.percent,65);
-  assert.ok(w.sell(f).error);
-  f.record.bites=juvenile.bitesLeft;w.step(.03);
+  assert.deepEqual(life(f.record,w.now),baby);assert.equal(baby.hunger,100);
+  assert.ok(baby.bitesLeft>=20);assert.ok(w.sell(f).error);
+  assert.equal(P.mealInterval,600000);
+  for(let n=0;n<baby.bitesLeft;n++){
+    assert.equal(life(f.record,w.now).bitesLeft,baby.bitesLeft-n);
+    assert.ok(P.eat(f.record,w.now));assert.equal(P.hunger(f.record,w.now),0);
+    const fed=copy(f.record);
+    assert.equal(P.eat(f.record,w.now+P.mealInterval-1),false);
+    assert.deepEqual(f.record,fed);
+    w.step(.03,w.now+P.mealInterval);
+  }
   assert.ok(life(f.record,w.now).adult);
   assert.equal(life(f.record,w.now).len10,f.genes.max10);
-  f.record.bites=50000;w.step(.03);
+  for(let n=0;n<40;n++){
+    assert.ok(P.eat(f.record,w.now));w.step(.03,w.now+P.mealInterval);
+  }
   assert.equal(life(f.record,w.now).len10,f.genes.max10);
   assert.equal(bond(f.record),100);assert.equal(f.growth,1);
 });
@@ -149,7 +173,48 @@ check('A hand-fed pellet is reserved and must reach the chosen mouth, then has a
   advance(w,2);
   assert.equal(f.record.bites,1);assert.equal(other.record.bites,0);
   assert.equal(bond(f.record),f.genes.temperament.gain);assert.equal(w.handFeed(f),false);
-  advance(w,6);assert.ok(w.handFeed(f));advance(w,2);assert.equal(f.record.bites,2);
+  assert.ok(w.handFeed(other));advance(w,2);assert.equal(other.record.bites,1);
+  const then=f.record.last,fed=copy(f.record);
+  assert.ok(!w.feed(f.x,f.y,50));
+  w.prefs.speed=2;advance(w,8);assert.ok(!w.handFeed(f));
+  w.step(.03,then+P.mealInterval/2);
+  assert.equal(P.hunger(f.record,w.now),50);assert.equal(P.mealCountdown(w.nextMeal),'5:00');
+  const again=tank(sanitize(copy(w.prefs),w.now),undefined,w.now);
+  assert.ok(!again.handFeed(again.fish[0]));assert.equal(again.nextMeal,300000);
+  w.step(.03,then+P.mealInterval-1);
+  assert.ok(!w.handFeed(f));assert.equal(P.hunger(f.record,w.now),99);
+  assert.deepEqual(f.record,fed);
+  w.step(.03,then+P.mealInterval);assert.equal(P.hunger(f.record,w.now),100);
+  assert.ok(!w.handFeed(other));assert.ok(w.handFeed(f));advance(w,2);assert.equal(f.record.bites,2);
+});
+check('A full fish ignores scattered food while a hungry neighbour eats',()=>{
+  const w=tank(defaults(start,9981)),[full,hungry]=w.fish;
+  assert.ok(w.handFeed(full));advance(w,2);
+  const before=copy(full.record);
+  assert.ok(w.feed(full.x,full.y,18));advance(w,20);
+  assert.deepEqual(full.record,before);assert.equal(hungry.record.bites,1);
+  assert.ok(!w.feed(hungry.x,hungry.y));
+});
+check('Releasing any age never credits coins, never touches a different pet and has no quota',()=>{
+  let stored;
+  const w=tank(defaults(start,472),p=>{stored=copy(p);return true;});
+  const keeper=w.fish[0],fry=w.fish[1];
+  assert.ok(w.edit(fry,{locked:true}));assert.ok(w.release(fry).error);
+  assert.ok(w.edit(fry,{locked:false}));assert.ok(w.handFeed(fry));w.visitors=[fry,keeper];
+  const market=copy(w.prefs.market);
+  assert.equal(w.release(fry).value,0);
+  assert.deepEqual(w.food,[]);assert.equal(w.favorite,null);assert.deepEqual(w.visitors,[keeper]);
+  assert.ok(w.release(fry).error&&w.sell(fry).error);
+  assert.deepEqual(stored.stock,[keeper.record]);assert.deepEqual(stored.market,market);
+  for(let i=0;i<5;i++){
+    const {fish:f}=w.buy(canBuy(w,0),'同名');
+    f.record.growth=i%2;
+    const wallet=copy(w.prefs.market);
+    assert.equal(w.release(f).value,0);assert.deepEqual(stored.market,wallet);
+    assert.deepEqual(w.fish,[keeper]);
+  }
+  assert.equal(w.release(keeper).value,0);
+  assert.deepEqual(tank(sanitize(stored,start)).fish,[]);
 });
 check('From fry through care, affection, sale and reinvestment, with no double selling',()=>{
   let stored;
@@ -157,9 +222,10 @@ check('From fry through care, affection, sale and reinvestment, with no double s
   const f=w.buy(canBuy(w,13),'溪月').fish,estimated=f.genes.value;
   const paid=w.prefs.market.coins;
   let mouthfuls=0;
-  while(f.growth<1&&mouthfuls<16){
-    assert.ok(w.handFeed(f));advance(w,8);mouthfuls++;
+  while(f.growth<1&&mouthfuls<40){
+    assert.ok(w.handFeed(f));advance(w,2);mouthfuls++;w.step(.03,w.now+P.mealInterval);
   }
+  assert.equal(mouthfuls,f.genes.meals);
   assert.equal(f.growth,1);assert.ok(friendly(f.record));
   assert.ok(w.edit(f,{locked:true}));assert.ok(w.sell(f).error);
   assert.ok(w.edit(f,{name:'白月',locked:false}));assert.equal(f.genes.value,estimated);
@@ -171,11 +237,22 @@ check('From fry through care, affection, sale and reinvestment, with no double s
   assert.ok(next.buy(canBuy(next,25),'朝阳').fish);
   assert.equal(next.prefs.market.coins,paid+estimated-types[25].cost);
 });
+check('After releasing the last fish an empty wallet can still start over without free coins',()=>{
+  const w=tank();w.prefs.market.coins=0;
+  assert.ok(w.buy(canBuy(w,1)).error);
+  const f=w.buy(canBuy(w,0)).fish;
+  assert.ok(f&&f.growth===0&&w.prefs.market.coins===0);
+  assert.ok(w.buy(canBuy(w,0)).error);
+  assert.equal(w.release(f).value,0);
+  assert.equal(w.prefs.market.coins,0);assert.equal(w.adoptionCost(types[0]),0);
+  w.prefs.market.coins=Math.min(...types.map(t=>t.cost));
+  assert.equal(w.adoptionCost(types[0]),types[0].cost);
+});
 check('Companions follow a moving pointer, pause near it and leave when the cursor disappears',()=>{
   const w=tank(),f=w.buy(canBuy(w,13),'溪月').fish;
   const y=f.y,x=f.x+245;
   w.pointer(x,y);w.step(.03);assert.ok(!f.following);
-  f.record.bites=10;
+  f.record.affection=100;
   const distance=()=>Math.hypot(f.x-x,f.y-y);
   const before=distance();
   for(let n=0;n<125;n++){w.pointer(x,y);w.step(1/30);}
@@ -187,7 +264,7 @@ check('Companions follow a moving pointer, pause near it and leave when the curs
 });
 check('Only three companions greet at once, favouring the recently handled pet',()=>{
   const w=tank();w.prefs.market.coins=20000;
-  for(let i=0;i<12;i++)w.buy(canBuy(w,12)).fish.record.bites=16;
+  for(let i=0;i<12;i++)w.buy(canBuy(w,12)).fish.record.affection=100;
   w.favorite=w.fish.at(-1);w.pointer(w.width*.45,w.height*.67);w.step(.03);
   assert.equal(w.fish.filter(f=>f.following).length,3);assert.ok(w.favorite.following);
   w.scatter(w.favorite.x,w.favorite.y);w.step(.03);assert.ok(!w.favorite.following);
@@ -208,8 +285,12 @@ check('All four temperaments make friends at the displayed number of bites',()=>
   const seen=new Set();
   for(let seed=1;seed<=100;seed++){
     const rec=P.fry({kind:12,seed},start),t=traits(rec).temperament;
-    rec.bites=Math.ceil(t.threshold/t.gain)-1;
-    assert.ok(!friendly(rec));rec.bites++;assert.ok(friendly(rec));seen.add(t.label);
+    const meals=Math.ceil(t.threshold/t.gain);
+    assert.ok(meals>=6&&t.gain<=5);
+    for(let i=0;i<meals;i++){
+      assert.ok(!friendly(rec));assert.ok(P.eat(rec,start+i*P.mealInterval));
+    }
+    assert.ok(friendly(rec));seen.add(t.label);
   }
   assert.equal(seen.size,4);
 });

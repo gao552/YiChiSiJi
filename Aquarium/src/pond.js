@@ -10,7 +10,8 @@ const Pond = (() => {
       t=(t+Math.imul(t^t>>>7,61|t))^t;return ((t^t>>>14)>>>0)/4294967296;};
   }
   const book=typeof module!=='undefined'?require('./fish-book.js'):FishBook;
-  const {types,limit,traits,market,newSeed,fry,grown,hunger,bond,friendly}=book;
+  const {types,limit,traits,market,newSeed,fry,waitForMeal,eat,bond,friendly}=book;
+  const saveVersion=3;
   const defaultStock=[0,1]; // 红白锦鲤、黄金锦鲤
   const seasons=['spring','summer','autumn','winter'];
   const seasonLabel=['春','夏','秋','冬'];
@@ -46,7 +47,7 @@ const Pond = (() => {
   function defaults(now=Date.now(),salt=newSeed()){
     const rng=randomSeed(salt);
     return {
-      version:2,season:1,cycle:180,duration:30,water:.50,light:1,sharpness:.25,particles:1,speed:1,zoom:1,frames:30,quality:1,
+      version:saveVersion,season:1,cycle:180,duration:30,water:.50,light:1,sharpness:.25,particles:1,speed:1,zoom:1,frames:30,quality:1,
       fishNames:false,clock:false,apps:'auto',bubbleSize:1,bubbleSpeed:1,opacity:.86,feedOnClick:true,
       market:market(null,salt),
       stock:defaultStock.map(kind=>fry({kind,seed:floor(rng()*4294967295)+1},now))
@@ -54,7 +55,7 @@ const Pond = (() => {
   }
   function sanitize(raw,now=Date.now()) {
     const o=defaults(now);
-    if (!raw || ![1,2].includes(raw.version)) return o;
+    if (!raw || ![1,2,saveVersion].includes(raw.version)) return o;
     for (const [k,a,b] of [['season',-2,3],['cycle',15,1800],['duration',15,120],['water',.36,.62],['light',0,1.7],['sharpness',0,1],['particles',0,2],
       ['speed',.25,2],['zoom',.55,1.7],['bubbleSize',.55,1.6],['bubbleSpeed',.1,2.5],['opacity',.25,1],['quality',.55,1.5]])
       if (Number.isFinite(raw[k])) o[k]=clamp(raw[k],a,b);
@@ -62,7 +63,7 @@ const Pond = (() => {
     if ([24,30,45,60].includes(raw.frames)) o.frames=raw.frames;
     if (['auto','all','off','sparse'].includes(raw.apps)) o.apps=raw.apps;
     for(const key of ['clock','fishNames','feedOnClick']) if (typeof raw[key]==='boolean') o[key]=raw[key];
-    if(raw.version===2)o.market=market(raw.market);
+    if(raw.version>=2)o.market=market(raw.market);
     if (Array.isArray(raw.stock)) o.stock=raw.stock.filter(x=>x&&Number.isInteger(x.kind)&&types[x.kind]).slice(0,limit).map((x,i)=>{
       const rec=fry({kind:x.kind,seed:x.seed>>>0||i+23},now,x.name);
       // V1 stored age in hours of active swimming. Carry it forward exactly once.
@@ -71,7 +72,13 @@ const Pond = (() => {
       rec.last=clamp(+x.last||0,0,now);
       rec.bites=floor(clamp(+x.bites||0,0,999999));
       rec.locked=x.locked===true;
-      rec.raised=raw.version===1?rec.bites+.9*(+x.age||0)>=12:x.raised===true;
+      if(raw.version<3){
+        const raised=raw.version===1?rec.bites+.9*(+x.age||0)>=12:x.raised===true;
+        book.migrateCare(rec,raised,now);
+      }else{
+        rec.growth=clamp(+x.growth||0);
+        rec.affection=floor(clamp(+x.affection||0,0,100));
+      }
       return rec;
     });
     return o;
@@ -130,7 +137,7 @@ const Pond = (() => {
       const [x,y,z,sign]=pair?(i===0?[.485,.421,.934,-1]:[.646,.617,.819,-1]):
         points[i]||[.20+r()*.60,.20+r()*.55,.15+r()*.78,r()>.5?1:-1];
       const genes=traits(record);
-      const f={record,type,genes,growth:grown(record,this.now),displayGrowth:grown(record,this.now),following:false,shyUntil:0,heart:0,x:x*this.width,y:this.line+(this.height-this.line)*y,z,
+      const f={record,type,genes,get growth(){return this.record.growth;},displayGrowth:record.growth,following:false,shyUntil:0,heart:0,x:x*this.width,y:this.line+(this.height-this.line)*y,z,
         yaw:(sign>0?0:PI)+(r()-.5)*.57,pitch:(r()-.5)*.65,phase:r()*TAU,stroke:1,
         bend:0,speed:type.speed*(.6+r()*.4),timer:0,drift:r()*TAU,sense:0,
         factor:genes.max10/(type.cap*8.5),vx:0,vy:0,vz:0,turn:1,tx:0,ty:0,tz:0};
@@ -168,28 +175,37 @@ const Pond = (() => {
       Object.assign(this.prefs,{stock,market});
       return true;
     }
+    // An empty pond with less than the cheapest fry would otherwise be stranded.
+    adoptionCost(type){
+      if(type.kind===0&&!this.fish.length&&types.every(t=>t.cost>this.prefs.market.coins))return 0;
+      return type.cost;
+    }
     buy(candidate,name,icons=[]){
       const kind=candidate?.kind,type=types[kind],{stock,market}=this.prefs;
       if(!Number.isInteger(kind)||!type||book.offer(this.prefs,kind).seed!==candidate.seed)return {error:'这尾鱼已被领走，请重新挑选。'};
-      if(stock.length>=limit)return {error:'鱼池已满，可以先出售一尾成鱼。'};
-      if(market.coins<type.cost)return {error:'鱼币不足，养大后卖鱼可以赚取鱼币。'};
+      if(stock.length>=limit)return {error:'鱼池已满，可以先放生或出售成鱼。'};
+      const cost=this.adoptionCost(type);
+      if(market.coins<cost)return {error:'鱼币不足，养大后卖鱼可以赚取鱼币。'};
       const record=fry(candidate,this.now,name||book.nameFor(candidate.seed));
       const turns=market.turns.slice();
       turns[kind]=(turns[kind]+1)>>>0;
-      if(!this.transact([...stock,record],{...market,turns,coins:market.coins-type.cost}))return {error:'未能保存，鱼币没有扣除。'};
+      if(!this.transact([...stock,record],{...market,turns,coins:market.coins-cost}))return {error:'未能保存，鱼币没有扣除。'};
       const f=this.create(record);
       f.yaw=0;f.pitch=0;f.z=.86;f.visit=this.elapsed+2;
       f.len=this.size(f);this.place(f,true,icons);this.goal(f,1);this.ring(f.x,f.y,.32);this.burst(f.x,f.y,8);
       return {fish:f};
     }
-    sell(f){
+    sell(f){return this.depart(f,true);}
+    release(f){return this.depart(f,false);}
+    depart(f,selling){
       const index=this.fish.indexOf(f),{stock,market}=this.prefs;
       if(index<0||stock[index]!==f.record)return {error:'这尾鱼已经离开了。'};
-      if(f.record.locked)return {error:'已珍藏的伙伴不能出售。'};
-      if(grown(f.record,this.now)<1)return {error:'再养大一点才能出售。'};
-      const value=f.genes.value;
+      if(f.record.locked)return {error:'请先取消珍藏。'};
+      if(selling&&f.growth<1)return {error:'再养大一点才能出售。'};
+      const value=selling?f.genes.value:0;
       if(!this.transact(stock.filter((_,i)=>i!==index),{...market,coins:market.coins+value}))return {error:'未能保存，它还在池中。'};
       this.fish.splice(index,1);this.food=this.food.filter(g=>g.owner!==f);
+      this.visitors=this.visitors.filter(v=>v!==f);
       if(this.favorite===f)this.favorite=null;
       this.ring(f.x,f.y,.65);this.burst(f.x,f.y,5);
       return {value};
@@ -239,7 +255,7 @@ const Pond = (() => {
     }
     handFeed(f){
       if(!this.fish.includes(f))return false;
-      if(hunger(f.record,this.now)>0||this.food.some(g=>g.owner===f))return false;
+      if(waitForMeal(f.record,this.now)>0||this.food.some(g=>g.owner===f))return false;
       const d=f.len*f.type.nose+16*this.unit;
       const x=clamp(f.x+d*cos(f.yaw),8,this.width-8),y=clamp(f.y+d*sin(f.pitch)-12*this.unit,this.line+6,this.height-6);
       this.food.push({x,y,z:f.z,vx:0,vy:0,t:0,seed:0,owner:f});
@@ -267,8 +283,11 @@ const Pond = (() => {
       for(let i=0;i<n&&this.air.length<160;i++) this.air.push({x,y,y0:y,t:0,a:this.rng()*TAU,
         v:(16+this.rng()*54)*this.unit,r:(.68+this.rng()*2.6)*this.unit});
     }
+    get nextMeal(){
+      return min(...this.fish.map(f=>waitForMeal(f.record,this.now)));
+    }
     feed(x,y,amount=7) {
-      if (this.elapsed-this.throttle<.23 || this.food.length>60 || this.fish.length===0) return false;
+      if (this.elapsed-this.throttle<.23 || this.food.length>60 || this.nextMeal>0) return false;
       this.throttle=this.elapsed;
       const u=this.unit,w=this.width,line=this.line,h=this.height;
       const px=clamp(x,w*.075,w*.925),py=clamp(y,line+u*14,h-.1*(h-line));
@@ -289,11 +308,7 @@ const Pond = (() => {
     step(dt,now=this.now+dt*1000) {
       this.now=now;this.visitors=this.companions();
       dt=clamp(dt,0,.10); this.elapsed+=dt;
-      for(const f of this.fish){
-        f.growth=grown(f.record,now);
-        f.displayGrowth=approach(f.displayGrowth,f.growth,1.7,dt);
-        if(f.growth===1&&!f.record.raised){f.record.raised=true;this.dirty();}
-      }
+      for(const f of this.fish)f.displayGrowth=approach(f.displayGrowth,f.growth,1.7,dt);
       const s=dt*this.prefs.speed;
       const n=max(1,Math.ceil(s*42));
       for(let i=0;i<n;i++)this.advance(s/n);
@@ -327,7 +342,7 @@ const Pond = (() => {
         const nose=len*f.type.nose;
         let mx=f.x+flank*nose*cos(f.pitch),my=f.y+nose*climb;
         let target=null, nearest=Infinity;
-        if (this.food.length&&f.sense<.12&&!hunger(f.record,this.now)) for (const g of this.food){
+        if (this.food.length&&f.sense<.12&&!waitForMeal(f.record,this.now)) for (const g of this.food){
           if(g.owner&&g.owner!==f)continue;
           let d=hypot(g.x-mx,g.y-my,(g.z-f.z)*depth*.43);
           if(g.owner===f){nearest=d;target=g;break;}
@@ -335,10 +350,12 @@ const Pond = (() => {
         }
         if(target&&nearest<max(9*u,len*.125, .12*depth*(target.t>3?1:.25))&&target.t>.13) {
           const greeted=friendly(f.record);
-          this.food.splice(this.food.indexOf(target),1);f.record.bites++;f.record.last=this.now;
-          f.growth=grown(f.record,this.now);this.burst(mx,my,3);f.heart=this.elapsed+1.65;
-          this.onMeal(f,!!target.owner,!greeted&&friendly(f.record));
-          f.sense=.55;this.goal(f,flank>=0?1:-1);this.dirty();target=null;
+          if(eat(f.record,this.now)){
+            this.food.splice(this.food.indexOf(target),1);this.burst(mx,my,3);f.heart=this.elapsed+1.65;
+            this.onMeal(f,!!target.owner,!greeted&&friendly(f.record));
+            f.sense=.55;this.goal(f,flank>=0?1:-1);this.dirty();
+          }
+          target=null;
         }
         const place=this.visitors.indexOf(f);
         const follow=!target&&place>=0&&this.cursor;
@@ -415,6 +432,6 @@ const Pond = (() => {
       }
     }
   }
-  return {...book,PI,TAU,clamp,mix,approach,angle,randomSeed,seasons,seasonLabel,nowSeason,painting,framing,silhouette,defaults,sanitize,PondWorld};
+  return {...book,saveVersion,PI,TAU,clamp,mix,approach,angle,randomSeed,seasons,seasonLabel,nowSeason,painting,framing,silhouette,defaults,sanitize,PondWorld};
 })();
 if(typeof module!=='undefined') module.exports=Pond;

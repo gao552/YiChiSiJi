@@ -23,7 +23,7 @@ Pond.Controls=(()=>{
  const ico=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[name]}"/></svg>`;
  const button=(id,label,icon='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${id}" title="${esc(title||label)}" aria-label="${esc(title||label)}">${icon?ico(icon):''}${label}</button>`;
  const choice=(key,options,chosen)=>`<div class="choices">${options.map(([v,label])=>button(key+'@'+v,label,'',String(v)===String(chosen)?'on':'')).join('')}</div>`;
- const tabNames=[['fish','养鱼'],['season','四季'],['apps','应用'],['settings','设置']];
+ const tabNames=[['fish','鱼池'],['season','四季'],['apps','应用'],['settings','设置']];
  const seasonNames=['桃溪初晴','夏山听泉','枫渡斜阳','寒江暮雪'];
  const section=(title,end='')=>`<div class="sectionTitle"><h3>${title}</h3>${end}</div>`;
  const hint=t=>`<p class="note">${t}</p>`;
@@ -31,7 +31,7 @@ Pond.Controls=(()=>{
  class Controls {
    constructor(s) {
      this.s=s;this.tab='fish';this.opened=false;this.clean=false;
-     this.timer=0;this.query='';
+     this.timer=0;
      ui.innerHTML=`
        <div id="clock" hidden><span></span><time></time></div>
        <div id="edge"></div>
@@ -52,12 +52,12 @@ Pond.Controls=(()=>{
      this.fish=new Pond.FishPanel(this,{esc,ico,button});
      ui.addEventListener('click',e=>{
        let b=e.target.closest('button[data-act]');if(!b||b.disabled)return;
-       this.action(b.dataset.act,e);if(b.isConnected)b.blur();
+       this.action(b.dataset.act);if(b.isConnected)b.blur();
      });
      // A child of the Explorer desktop is shown without activation. Request
      // native keyboard focus only when the owner taps an editable field.
      this.body.addEventListener('pointerdown',e=>{
-       if(e.isTrusted&&s.desktop&&e.target.matches('#petInput,#lookup'))s.send('typing');
+       if(e.isTrusted&&s.desktop&&e.target.id==='petInput')s.send('typing');
      });
      this.body.addEventListener('input',e=>this.input(e.target));
      this.body.addEventListener('change',e=>{
@@ -70,10 +70,6 @@ Pond.Controls=(()=>{
      this.body.addEventListener('keydown',e=>{
        if(e.isComposing)return;
        if(e.key==='Enter'&&e.target.id==='petInput'){this.fish.saveName(true);e.target.blur();}
-       if(e.key==='Enter'&&e.target.id==='lookup'){
-         const list=this.filtered();
-         if(list.length===1&&e.isTrusted){this.s.send('launch',{id:list[0].id});}
-       }
      });
      $('#edge').addEventListener('pointerenter',()=>this.showDock());
      $('#dockWrap').addEventListener('pointerenter',()=>this.showDock());
@@ -125,9 +121,8 @@ Pond.Controls=(()=>{
      let scroll=keep?this.body.scrollTop:0;
      $('#tabs').innerHTML=tabNames.map(([id,label])=>button('tab@'+id,label,'',this.tab===id?'selected':'')).join('');
      this.body.innerHTML=this.content();
-     $('#foot').innerHTML=this.tab==='fish'?this.fish.footer():
-       this.tab==='apps'&&s.host?button('grid',s.bubbles.sheet?'恢复漂浮':'整理全部应用','grid','primary')+button('refresh','','cycle','lineBtn','刷新桌面应用'):
-       (desk?deskButton:'')+button('close','完成','check','primary');
+     $('#foot').innerHTML=this.tab==='fish'?this.fish.footer():this.tab==='apps'?'':
+       deskButton+button('close','完成','check','primary');
      this.body.scrollTop=scroll;this.clock();
    }
    phase(){
@@ -181,10 +176,7 @@ Pond.Controls=(()=>{
        return section('应用气泡',`<small>${bubbles.apps.length} 个入口</small>`)+
          choice('mode',[['auto','自适应'],['all','全部'],['sparse','疏落'],['off','关闭']],p.apps)+
          hint((p.apps==='off'?'气泡已收起。':p.apps==='all'?'所有可用应用都会入水。':'整理时可以找到全部应用。')+'壁纸会隐藏固定图标，退出后恢复。')+
-         this.slider('bubbleSize','大小',55,160)+this.slider('bubbleSpeed','漂流速度',10,250)+this.slider('opacity','不透明度',25,100)+
-         section('查找应用')+`<label class="lookup">${ico('search')}<input id="lookup" type="search" value="${esc(this.query)}" placeholder="按名称查找" autocomplete="off" spellcheck="false"></label>`+
-         hint('鼠标悬停可看名称，双击打开，拖动后松手继续漂流。')+
-         `<div id="matches">${this.results()}</div>`;
+         this.slider('bubbleSize','大小',55,160)+this.slider('bubbleSpeed','漂流速度',10,250)+this.slider('opacity','不透明度',25,100);
      }
      const login=this.s.startup;
      const startup=host?section('启动')+
@@ -201,20 +193,10 @@ Pond.Controls=(()=>{
        hint('点小屋打开设置。单击鱼互动，双击水下空白处投食。鱼群、鱼币和好感保存在本机。')+
        (desktop?button('exit','退出壁纸','','lineBtn exit'):'');
    }
-   filtered(){
-     let str=this.query.trim().toLocaleLowerCase();
-     return this.s.bubbles.apps.filter(a=>a.title.toLocaleLowerCase().includes(str));
-   }
-   results(){
-     const list=this.filtered();
-     if(!list.length)return hint(this.query?'没有匹配的应用。':'桌面暂无可用的应用入口。');
-     return list.map(a=>`<button class="found" data-act="launch@${esc(a.id)}" title="打开 ${esc(a.title)}">${a.icon?'<img src="'+a.icon+'" alt="">':'<i></i>'}<span>${esc(a.title)}</span>${ico('next')}</button>`).join('');
-   }
    appsChanged(){if(this.opened&&this.tab==='apps')this.update();}
    input(input){
      const s=this.s,{prefs:p}=s;
      if(input.id==='petInput'){this.fish.setDraft(input.value);return;}
-     if(input.id==='lookup'){this.query=input.value;$('#matches').innerHTML=this.results();return;}
      const key=input.dataset.range,check=input.dataset.check;
      if(key){
        p[key]=Number(input.value)/100;
@@ -225,7 +207,7 @@ Pond.Controls=(()=>{
      if(check){p[check]=input.checked;this.clock();}
      if(check||key)s.dirty();
    }
-   action(code,event) {
+   action(code) {
      const [key,value]=code.split('@'),i=Number(value);
      const s=this.s;
      switch(key){
@@ -240,8 +222,6 @@ Pond.Controls=(()=>{
        case 'season':s.choose(i);break;
        case 'grid':s.arrange(!s.bubbles.sheet);this.close();break;
        case 'mode':s.setMode(value);break;
-       case 'refresh':s.requestApps();break;
-       case 'launch':if(event.isTrusted&&s.bubbles.apps.some(a=>a.id===value))s.send('launch',{id:value});break;
        case 'duration':s.prefs.duration=i;s.climate.length=i;s.dirty();this.update();break;
        case 'frames':case 'cycle':s.prefs[key]=i;s.dirty();this.update();break;
        default:this.fish.action(key,value);break;

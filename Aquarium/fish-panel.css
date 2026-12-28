@@ -40,7 +40,7 @@
 .offerNote svg,.petRow>svg{width:14px;height:14px;color:#779386}
 #panel.fishPanel #foot{align-items:center;justify-content:space-between}
 .fishPanel #foot .lineBtn{flex:0 1 34%}
-.feedHelp{color:#526e61;font-size:12px;gap:6px}
+.feedHelp{margin:auto;color:#526e61;font-size:12px;gap:6px}
 .feedHelp svg{color:#3d7c6f;width:17px}
 .petRow{width:100%;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:12px 3px;border-radius:0;text-align:left}
 .petRow:hover{background:#fffefa92}
@@ -49,7 +49,8 @@
 .petInfo{flex:1;min-width:0}
 .petInfo b,.greetHead b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .petInfo b{font-size:15px}
-.petValues{font-size:12px;text-align:right;align-items:flex-end;gap:8px;color:var(--jadestone)}
+.petValues{font-size:12px;text-align:right;align-items:flex-end;gap:5px;color:var(--jadestone)}
+.petValues [data-appetite]{color:var(--copper)}
 .petValues em,.petValues>span{gap:4px;font-style:normal}
 .petValues em,.greetHead>span{color:#b34a43}
 .petValues svg,.greetHead span svg,.stat svg{width:15px;height:15px}
@@ -91,17 +92,23 @@
 .stat span{gap:5px}
 .stat em{font-style:normal;justify-self:end}
 .stat>div{grid-column:1/-1;height:6px}
-.stat.love{margin-top:13px;color:#ac463e}
+.stat+.stat{margin-top:11px}
+.stat.appetite{color:var(--copper)}
+.appetite>div{background:#c47d261c}
+.appetite>div i{background:#c2883c}
+.stat.love{color:#ac463e}
 .love>div{background:#b54c4119}
 .love>div i{background:#c96357}
-#petActions{display:flex;align-items:center;gap:5px;margin-top:10px}
-.sell{margin-left:auto;color:var(--red)}
+#petActions{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:10px}
+.depart{margin-left:auto;color:var(--red)}
+.depart+.depart{margin-left:0}
 .saved{background:#f4e1c6;color:#926025}
-.confirmSale{background:#a94531;color:white}
-.confirmSale:hover{background:#ba533e}
+.confirmDeparture{background:#a94531;color:white}
+.confirmDeparture:hover{background:#ba533e}
 .sendOff{margin-top:18px;text-align:center}
 .sendOff h3{margin:19px 0 8px!important;overflow-wrap:anywhere}
 .sendOff p{color:var(--soft);font-size:13px;line-height:1.65}
+.sendOff .releaseNote{color:var(--red);background:#b44e3310;border-radius:9px;padding:12px 8px;margin:18px 0 0}
 .sendOff>div{display:flex;justify-content:space-between;border-top:1px solid var(--rule);padding:14px 3px;font-size:13px}
 .sendOff strong{color:var(--copper)}
 #greet{position:absolute;pointer-events:auto;padding:11px 13px 13px;width:218px;border-radius:15px;box-shadow:0 8px 30px #022c3555;background:linear-gradient(145deg,#fffef6fa,#eff5e9f7);color:#163f37;border:1px solid #fffbe7d1;animation:slide .23s ease-out}
@@ -129,7 +136,7 @@
   .petHeadline{margin-top:9px}
   #vitals{margin:10px 0}
   .advice{margin-top:8px}
-  .stat.love{margin-top:9px}
+  .stat+.stat{margin-top:8px}
 }
 @media(max-width:430px){
   .fishFilter button{padding:6px 2px;font-size:11px}

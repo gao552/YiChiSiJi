@@ -169,7 +169,6 @@ internal sealed class LotusWindow : Form
                        state.ValueKind is JsonValueKind.True or JsonValueKind.False)SendStartup(state.GetBoolean());
                     else SendStartup();
                     break;
-                case "refresh" when probe==null:_=RefreshAsync();break;
                 case "apply" when probe==null && Native.RecentUserInput():
                     _=Apply(Screen.FromControl(this));break;
                 case "exit" when probe==null && Native.RecentUserInput(): Close();break;
@@ -215,7 +214,7 @@ internal sealed class LotusWindow : Form
             Entry($"铺到{mark}　{s.Bounds.Width} × {s.Bounds.Height}",()=>_=Apply(s));
         }
         menu.Items.Add(new ToolStripSeparator());
-        Entry("打开养鱼面板",()=>ActionOnView("openFish"));
+        Entry("打开鱼池",()=>ActionOnView("openFish"));
         Entry("打开桌面文件夹",()=>{
             var path=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if(Directory.Exists(path)) Process.Start(new ProcessStartInfo(path){UseShellExecute=true});

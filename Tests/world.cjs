@@ -76,17 +76,17 @@ const before=w.fish.reduce((t,f)=>t+f.record.bites,0);
 check(w.feed(1380,950,18)&&!w.feed(1000,780,18),'Feeding with quick duplicate suppression');
 for(let i=0;i<1950;i++) w.step(1/30);
 const eaten=w.fish.reduce((t,f)=>t+f.record.bites,0)-before;
-check(w.fish.every(f=>f.record.bites>=2&&f.growth>0)&&saved>0&&!w.food.length,
-  'Both koi eat, grow and request saving ('+eaten+' bites)');
+check(w.fish.every(f=>f.record.bites===1&&f.growth>0)&&saved>0&&!w.food.length,
+  'Each koi eats exactly once from a large handful ('+eaten+' bites)');
 const young=w.buy(Pond.offer(prefs,9),'朝露').fish;
 const copy=sanitize(JSON.parse(JSON.stringify(prefs)));
 check(copy.stock.at(-1).name==='朝露'&&copy.stock.length===w.fish.length,'Custom fish names and feeding history survive round-trip');
-young.record.bites=young.genes.meals;
+young.record.growth=1;
 check(w.sell(young).value>0&&prefs.stock.length===2,'Sell by individual, including the matching record');
 prefs.market.coins=100000;
 for(let n=0;n<Pond.limit;n++)w.buy(Pond.offer(prefs,n%48),'');
 check(w.fish.length===64&&prefs.stock.length===64,'Tank limit applies to simulation and storage');
-for(const f of w.fish){f.record.bites=20;f.displayGrowth=1;}
+for(const f of w.fish){f.record.growth=1;f.displayGrowth=1;}
 for(const [width,height,level,zoom] of [[3840,2160,.5,1],[2560,1600,.62,1.7],[1366,768,.36,.55],[3440,1440,.5,1],[800,500,.62,1.65]]){
   prefs.water=level;prefs.zoom=zoom;
   w.resize(width,height);

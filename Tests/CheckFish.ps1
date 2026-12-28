@@ -8,6 +8,11 @@ try {
     $exe=(Resolve-Path 'out\FishChecks\Lotus.exe').Path
     foreach($case in @(
         @('greet',1920,1080),
+        @('release',1366,768),
+        @('release',600,960),
+        @('appetite',1920,1080),
+        @('appetite',1366,768),
+        @('appetite',600,960),
         @('journey',1920,1080),
         @('journey',1366,768),
         @('journey',600,960),
@@ -21,7 +26,7 @@ try {
         $log=Get-Content -LiteralPath "$dest.log" -Encoding UTF8 -Raw
         if($run.ExitCode -ne 0){throw $log}
         $metrics=$log|ConvertFrom-Json
-        if($metrics.gl -ne 0 -or !$metrics.checks -or ($name -eq 'journey' -and $metrics.checks.Count -lt 43)){throw $log}
+        if($metrics.gl -ne 0 -or !$metrics.checks -or ($name -eq 'journey' -and $metrics.checks.Count -lt 65)){throw $log}
         Write-Output "PASS  $name ${width}x$height  $($metrics.checks.Count) checks"
     }
 } finally {Pop-Location}
