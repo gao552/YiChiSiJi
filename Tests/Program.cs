@@ -2,6 +2,7 @@ using Lotus;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 
 internal static class CheckRunner
 {
@@ -10,6 +11,40 @@ internal static class CheckRunner
     {
         Log.AppendLine((pass?"PASS  ":"FAIL  ")+what);
         if(!pass)throw new InvalidOperationException(what);
+    }
+    static void CheckStartup()
+    {
+        // Exercise real REG_SZ behavior under an inert, disposable key.
+        // These checks never read from or write to Windows' Run list.
+        var testKey=@"Software\YichiSishiCheck-"+Guid.NewGuid().ToString("N");
+        const string exe=@"C:\Program Files\一池四时\一池四时.exe";
+        var app=new LoginStartup(testKey,exe);
+        try{
+            Assert(app.Read() is {Enabled:false,CanChange:true}&&Registry.CurrentUser.OpenSubKey(testKey)==null,
+                "Reading the initial setting never creates a registry entry");
+            using var key=Registry.CurrentUser.CreateSubKey(testKey);
+            key.SetValue("Keep","unrelated");
+            var on=app.Set(true);
+            Assert(on.Status is {Enabled:true,CanChange:true}&&
+                (string?)key.GetValue(LoginStartup.Name)==$"\"{exe}\" --autostart"&&
+                key.GetValueKind(LoginStartup.Name)==RegistryValueKind.String,
+                "Quoted path with spaces and non-ASCII characters, plus only the login flag");
+            Assert(new LoginStartup(testKey,exe).Read().Enabled&&app.Set(true).Status.Enabled&&key.ValueCount==2,
+                "Relaunch reads the same preference and repeated enabling creates only one entry");
+            var moved=new LoginStartup(testKey,@"D:\Fish\YichiSishi.exe");
+            Assert(moved.Read().Enabled&&moved.Read().Hint!=app.Read().Hint,"A moved copy reports the old location");
+            Assert(!moved.Set(false).Status.Enabled&&key.GetValue(LoginStartup.Name)==null&&
+                (string?)key.GetValue("Keep")=="unrelated","Disabling removes only the pond's own command");
+            Assert(moved.Set(true).Status.Enabled&&((string?)key.GetValue(LoginStartup.Name))?.StartsWith("\"D:\\Fish\\")==true,
+                "A moved installation can update its path");
+            key.SetValue(LoginStartup.Name,"\"C:\\Another.exe\" --different");
+            Assert(!app.Read().CanChange&&!app.Set(true).Status.CanChange&&!app.Set(false).Status.CanChange&&
+                (string?)key.GetValue(LoginStartup.Name)=="\"C:\\Another.exe\" --different",
+                "An unrelated command under the same value name is preserved");
+            key.DeleteValue(LoginStartup.Name);
+            var longPath=new LoginStartup(testKey,@"C:\"+new string('a',246)+".exe");
+            Assert(!longPath.Set(true).Status.CanChange&&key.ValueCount==1,"Too-long login commands are never truncated");
+        }finally{Registry.CurrentUser.DeleteSubKey(testKey,false);}
     }
     [STAThread]
     static int Main(string[] args)
@@ -34,6 +69,7 @@ internal static class CheckRunner
             if(!controlled.Contains(path))controlled.Add(path);
         }
         try{
+            CheckStartup();
             var prog=Environment.ProcessPath!;
             Assert(DesktopApps.IsProgram(prog,""),"Plain application");
             Assert(DesktopApps.IsProgram(prog,"--launch-from=desktop"),"Ordinary option");

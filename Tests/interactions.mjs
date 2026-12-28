@@ -152,7 +152,17 @@ export async function exercise(state,menu,step,paint,which){
     assert(range?.value==='25','soft defaults');
     range.value='75';range.dispatchEvent(new Event('input',{bubbles:true}));
     assert(prefs.sharpness===.75,'live sharpness change');
-    click('tab@settings');assert(!$('#body').textContent.includes('暂停'),'no pause item');click('close');
+    click('tab@settings');assert(!$('#body').textContent.includes('暂停'),'no pause item');
+    fits('settings with startup preference');
+    const login=$('#loginStartup');
+    assert(login&&login.disabled&&!login.checked,'startup waits for native status');
+    state.startup={enabled:true,available:true,hint:'已开启'};menu.syncStartup();
+    assert(login.checked&&!login.disabled&&$('#startupHint').textContent==='已开启','native state controls switch');
+    login.click();
+    assert(login.checked&&!('loginStartup' in prefs),'synthetic clicks cannot change startup or fish saves');
+    state.startup={enabled:false,available:false,hint:'已关闭'};menu.syncStartup();
+    assert(!login.checked&&login.disabled,'unavailable setting cannot be toggled');
+    click('close');
     let opened=0;bubbles.open=()=>opened++;
     bubbles.set([{id:'only',title:'Demo App',icon:''}]);
     const icon=bubbles.items[0];

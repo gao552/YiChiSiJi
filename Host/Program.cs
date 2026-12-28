@@ -22,7 +22,8 @@ internal static class Program
         }
         using var gate=new Mutex(true,@"Local\YichiSishi.Aquarium.1",out var first);
         using var recall=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\YichiSishi.Preview.1");
-        if(!first){recall.Set();return 0;}
+        // A delayed Windows logon launch must not disturb an already open pond.
+        if(!first){if(!args.Contains(LoginStartup.Switch))recall.Set();return 0;}
         try{
             using var stop=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\YichiSishi.Exit.1");
             using var window=new LotusWindow(args,recall,stop);

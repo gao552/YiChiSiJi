@@ -9,6 +9,7 @@ internal sealed class LotusWindow : Form
 {
     readonly PondView view=new();
     readonly DesktopApps catalogue=new();
+    readonly LoginStartup startup=new();
     readonly NotifyIcon tray;
     readonly Timer pulse=new(){Interval=820};
     readonly List<FileSystemWatcher> watchers=[];
@@ -19,7 +20,7 @@ internal sealed class LotusWindow : Form
     readonly int requestedScreen;
     DesktopLayer? layer;
     WaterApp[] apps=[];
-    bool loaded,ready,scanning,applying,bubblesOff,exiting,occluded;
+    bool loaded,ready,scanning,applying,bubblesOff,exiting,occluded,atLogin;
     long refreshAfter,launchAfter;
     string? screenId;
     int beat;
@@ -35,6 +36,7 @@ internal sealed class LotusWindow : Form
             Outcome=2;
         }
         direct=probe==null&&!args.Contains("--window");
+        atLogin=direct&&args.Contains(LoginStartup.Switch);
         requestedScreen=direct&&args.Length>1&&int.TryParse(args[1],out var index)?index:-1;
         Text="一池四时  ·  桌面观鱼";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;
@@ -116,11 +118,33 @@ internal sealed class LotusWindow : Form
         if(first){
             first=false;
             if(probe!=null)_=CheckDesktop();
+            else if(atLogin)_=StartAtLogin();
             else if(direct){
                 var screens=Screen.AllScreens;
                 _=Apply(requestedScreen>=0&&requestedScreen<screens.Length?screens[requestedScreen]:MainScreen);
             }
         }
+    }
+    async Task StartAtLogin()
+    {
+        // Explorer and monitor configuration can still be loading at logon.
+        // Keep the hidden window responsive, and let any manual action win.
+        for(int retry=0;retry<24&&atLogin&&!exiting;retry++){
+            if(DesktopTree.Find().Valid){
+                await Apply(MainScreen,login:true);
+                if(layer!=null){atLogin=false;return;}
+            }
+            await Task.Delay(1250);
+        }
+        if(atLogin&&!exiting){
+            atLogin=false;
+            tray.ShowBalloonTip(4500,"一池四时","桌面尚未就绪。可右击托盘锦鲤，选择铺到主屏。",ToolTipIcon.Info);
+        }
+    }
+    void SendStartup(bool? enabled=null)
+    {
+        var (status,message)=enabled.HasValue?startup.Set(enabled.Value):(startup.Read(),"");
+        if(ready)view.Send(new{kind="startup",enabled=status.Enabled,available=status.CanChange,hint=status.Hint,message});
     }
     bool first=true;
     void Receive(JsonElement m)
@@ -131,6 +155,7 @@ internal sealed class LotusWindow : Form
             switch(StringField("kind")){
                 case "ready":
                     bubblesOff=StringField("mode")=="off"; ready=true;
+                    if(probe==null)SendStartup();
                     if(layer!=null) layer.SendLayout();
                     PublishApps();BuildTray();break;
                 case "error":Warn(StringField("error")??"渲染出错",true);break;
@@ -138,6 +163,12 @@ internal sealed class LotusWindow : Form
                     bubblesOff=StringField("mode")=="off";
                     BuildTray();break;
                 case "metric":if(probe!=null)Report(m);break;
+                case "getStartup" when probe==null:SendStartup();break;
+                case "setStartup" when probe==null:
+                    if(Native.RecentUserInput()&&m.TryGetProperty("enabled",out var state)&&
+                       state.ValueKind is JsonValueKind.True or JsonValueKind.False)SendStartup(state.GetBoolean());
+                    else SendStartup();
+                    break;
                 case "refresh" when probe==null:_=RefreshAsync();break;
                 case "apply" when probe==null && Native.RecentUserInput():
                     _=Apply(Screen.FromControl(this));break;
@@ -172,7 +203,7 @@ internal sealed class LotusWindow : Form
     {
         if(exiting||probe!=null)return;
         var previous=tray.ContextMenuStrip;
-        var menu=new ContextMenuStrip{ShowImageMargin=false,Font=new Font("Microsoft YaHei UI",9.4f),Padding=new Padding(4)};
+        var menu=new ContextMenuStrip{ShowImageMargin=false,ShowCheckMargin=true,Font=new Font("Microsoft YaHei UI",9.4f),Padding=new Padding(4)};
         void Entry(string label,Action action){
             var item=menu.Items.Add(label);item.Padding=new Padding(9,4,9,4);
             item.Click+=(_,_)=>action();
@@ -195,12 +226,20 @@ internal sealed class LotusWindow : Form
         foreach(var pair in new (string Label,int Id)[]{("桃溪初晴",0),("夏山听泉",1),("枫渡斜阳",2),("寒江暮雪",3),("跟随月份",-1),("四季轮转",-2)})
             seasons.DropDownItems.Add(pair.Label,null,(_,_)=>ActionOnView("season",pair.Id));
         menu.Items.Add(seasons);menu.Items.Add(new ToolStripSeparator());
+        var start=new ToolStripMenuItem("开机自启"){Padding=new Padding(9,4,9,4)};
+        menu.Opening+=(_,_)=>{
+            var state=startup.Read();
+            start.Checked=state.Enabled;start.Enabled=state.CanChange;start.ToolTipText=state.Hint;
+        };
+        start.Click+=(_,_)=>SendStartup(!start.Checked);
+        menu.Items.Add(start);
         Entry("退出并还原桌面",()=>Close());
         tray.ContextMenuStrip=menu;
         if(previous!=null&&IsHandleCreated)BeginInvoke(previous.Dispose);
     }
-    async Task Apply(Screen screen)
+    async Task Apply(Screen screen,bool login=false)
     {
+        if(!login)atLogin=false;
         if(exiting||applying)return;
         if(!ready||!loaded){Note("正在读取应用图标，请稍后再试。");return;}
         applying=true;
@@ -213,15 +252,19 @@ internal sealed class LotusWindow : Form
             if(layer==null||exiting)return;
             layer.VerifyOrder();
             if(!view.Visible||view.ClientSize.Width<64)throw new InvalidOperationException("桌面窗口不可见，已退回预览。");
-            if(probe==null){
+            if(probe==null&&!login){
                 tray.ShowBalloonTip(3400,"一池四时","点小屋逛鱼市，单击鱼互动，双击水下空白处投食。右击托盘鱼图标可退出。",ToolTipIcon.Info);
             }
-        }catch(Exception ex){Warn("暂时无法设为壁纸。\n"+ex.Message,true);}
+        }catch(Exception ex){
+            if(login){layer?.Dispose();layer=null;}
+            else Warn("暂时无法设为壁纸。\n"+ex.Message,true);
+        }
         finally {applying=false;}
     }
     void Preview()
     {
         if(exiting)return;
+        atLogin=false;
         layer?.Dispose();layer=null;screenId=null;
         if(probe!=null)return;
         if(!ShowInTaskbar)ShowInTaskbar=true;

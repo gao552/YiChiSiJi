@@ -62,6 +62,10 @@ Pond.Controls=(()=>{
      this.body.addEventListener('input',e=>this.input(e.target));
      this.body.addEventListener('change',e=>{
        if(e.target.id==='petInput')this.fish.saveName();
+       if(e.target.id==='loginStartup'){
+         if(!s.host||s.proof||!s.startup.available||!e.isTrusted){this.syncStartup();return;}
+         e.target.disabled=true;s.send('setStartup',{enabled:e.target.checked});
+       }
      });
      this.body.addEventListener('keydown',e=>{
        if(e.isComposing)return;
@@ -99,6 +103,7 @@ Pond.Controls=(()=>{
      this.fish.hideGreeting();this.s.world.pointer();
      this.panel.hidden=false;this.s.bubbles.hot=null;this.s.bubbles.drag=null;
      this.update();this.body.scrollTop=0;
+     if(this.tab==='settings'&&this.s.host&&!this.s.proof)this.s.send('getStartup');
    }
    close(){
      if(this.tab==='fish'){this.fish.saveName();this.fish.reset();}
@@ -151,6 +156,13 @@ Pond.Controls=(()=>{
    check(key,title){
      return `<label class="switch"><span>${title}</span><input type="checkbox" data-check="${key}" ${this.s.prefs[key]?'checked':''}><i></i></label>`;
    }
+   syncStartup(){
+     const input=$('#loginStartup');
+     if(!input)return;
+     const {enabled,available,hint}=this.s.startup;
+     input.checked=enabled;input.disabled=!available;
+     $('#startupHint').textContent=hint;
+   }
    content(){
      const {prefs:p,bubbles,host,desktop}=this.s;
      if(this.tab==='fish')return this.fish.content();
@@ -174,7 +186,12 @@ Pond.Controls=(()=>{
          hint('鼠标悬停可看名称，双击打开，拖动后松手继续漂流。')+
          `<div id="matches">${this.results()}</div>`;
      }
-     return section('水中动静')+this.slider('zoom','鱼体大小',55,170)+this.slider('speed','游动速度',25,200)+
+     const login=this.s.startup;
+     const startup=host?section('启动')+
+       '<label class="switch"><span>开机自启</span><input id="loginStartup" type="checkbox" aria-describedby="startupHint"'+
+       (login.enabled?' checked':'')+(login.available?'':' disabled')+'><i></i></label>'+
+       '<p id="startupHint" class="note" aria-live="polite">'+esc(login.hint)+'</p>':'';
+     return startup+section('水中动静')+this.slider('zoom','鱼体大小',55,170)+this.slider('speed','游动速度',25,200)+
        this.check('fishNames','显示鱼名')+this.check('feedOnClick','双击水下投食')+
        section('画面')+choice('frames',[[24,'24 帧'],[30,'30 帧'],[45,'45 帧'],[60,'60 帧']],p.frames)+
        this.slider('quality','渲染精度',55,150)+
@@ -213,7 +230,10 @@ Pond.Controls=(()=>{
      const s=this.s;
      switch(key){
        case 'toggle':this.toggle();break;case 'close':this.close();break;
-       case 'tab':this.fish.saveName();this.fish.reset();this.tab=value;this.update(false);break;
+       case 'tab':
+         this.fish.saveName();this.fish.reset();this.tab=value;this.update(false);
+         if(value==='settings'&&s.host&&!s.proof)s.send('getStartup');
+         break;
        case 'apply':s.save();s.send('apply');this.close();break;
        case 'preview':s.reveal();break;
        case 'exit':s.save();s.send('exit');break;

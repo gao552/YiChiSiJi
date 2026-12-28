@@ -82,6 +82,8 @@ button svg{pointer-events:none;flex-shrink:0}
 .switch i:after{content:"";width:14px;height:14px;position:absolute;left:3px;top:3px;background:white;box-shadow:0 1px 4px #1235273d;border-radius:50%;transition:transform .2s}
 .switch input:checked+i{background:#316855}
 .switch input:checked+i:after{transform:translateX(14px)}
+.switch input:disabled+i{opacity:.48;cursor:default}
+#startupHint{margin:0 0 7px}
 .switch input:focus-visible+i{outline:2px solid #d4874c}
 .hotkeys{display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:center;gap:9px 12px;font-size:12px}
 kbd{font:500 12px var(--sans);border:1px solid #a4b9a8;border-bottom-width:2px;padding:4px 8px;text-align:center;border-radius:6px}
