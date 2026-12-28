@@ -87,7 +87,7 @@
      world.resize(w,h);shape=world.tall;
      effects.resize(w,h,proof?density:Math.min(density,Math.sqrt(3350000/(w*h))));
      placeIcons();
-     await renderer.init(climate,shape);
+     await renderer.init(climate);
      menu?.update();
    }
    function paint(dt){
@@ -165,7 +165,8 @@
      const [x,y,ms]=coords(e);
      const hot=bubbles.move(x,y,ms);
      const pet=!hot&&!bubbles.sheet&&y>=world.line&&world.hit(x,y);
-     canvas.style.cursor=hot||pet?'pointer':'';
+     const house=!bubbles.sheet&&world.view.house(x/world.width,y/world.line);
+     canvas.style.cursor=hot||pet||house?'pointer':'';
      if(!press&&!hot&&!bubbles.sheet)world.pointer(x,y);else world.pointer();
      if(press&&!press.app&&!bubbles.sheet&&y>=world.line&&Math.hypot(x-press.x,y-press.y)>9&&ms-press.start>115){
        if(ms-press.tick>115){press.tick=ms;world.scatter(x,y,.30);press.moved=true;}
@@ -190,8 +191,7 @@
      if(bubbles.sheet){arrange(false);return;}
      if(p.moved||Math.hypot(x-p.x,y-p.y)>9){lastWater=null;return;}
      const above=y<world.line;
-     const house=[.236,.345,.427,.669];
-     if(above&&x>house[0]*world.width&&x<house[2]*world.width&&y>house[1]*world.line&&y<house[3]*world.line){
+     if(above&&world.view.house(x/world.width,y/world.line)){
        menu?.toggle();return;
      }
      if(above){menu?.showDock();return;}

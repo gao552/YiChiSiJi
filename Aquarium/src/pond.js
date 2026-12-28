@@ -14,6 +14,34 @@ const Pond = (() => {
   const defaultStock=[0,1]; // 红白锦鲤、黄金锦鲤
   const seasons=['spring','summer','autumn','winter'];
   const seasonLabel=['春','夏','秋','冬'];
+  // The four paintings share one coordinate system. Shore y=1 is the water
+  // surface. Crop quiet sky / open lake first when fitting different displays.
+  const painting={width:1672,height:941,line:539,src:k=>'assets/ink/'+k+'.png'};
+  function framing(w,line){
+    const aspect=w*painting.line/(line*painting.width);
+    const span=clamp(aspect,.47,1),top=clamp(1-1/aspect,-.13,.09);
+    const bend=clamp((aspect*(1-top)-1)*1.52,0,.80);
+    const artX=u=>u*(span+bend*(1-u));
+    const artY=v=>top+(1-top)*v;
+    // Stable inverse of the quadratic above, also for uncropped 16:9.
+    const screenX=x=>2*x/(span+bend+Math.sqrt(max(0,(span+bend)**2-4*bend*x)));
+    const screenY=y=>(y-top)/(1-top);
+    function house(u,v){
+      const x=artX(u),y=artY(v);
+      return y>=.559&&y<=.81&&abs(x-.201)<(y<.705?.070:.056);
+    }
+    return {span,bend,top,artX,artY,screenX,screenY,house};
+  }
+  // Body and long trailing fins occupy different amounts of space in a turn.
+  // Project the peduncle and the end of the veil for picking and for bubbles.
+  function silhouette(f){
+    const veil=f.type.mesh===0||f.type.mesh===2,heading=cos(f.yaw);
+    const length=f.len*(veil?.834-.144*(1-f.displayGrowth):.476);
+    const c=cos(f.pitch),s=sin(f.pitch);
+    const sway=veil?.164*f.bend+.091*sin(f.phase-2.85):0;
+    const dx=-length*(heading*c-sin(f.yaw)*sway),dy=-length*s;
+    return {x:f.x,y:f.y,dx,dy,d2:max(1,dx*dx+dy*dy),veil};
+  }
   const nowSeason=()=>floor(((new Date().getMonth()+10)%12)/3);
   function defaults(now=Date.now(),salt=newSeed()){
     const rng=randomSeed(salt);
@@ -59,11 +87,13 @@ const Pond = (() => {
       w=max(160,w);h=max(160,h);
       const oldY=this.line,oldH=this.height,oldW=this.width;
       this.width=w;this.height=h;this.tall=w/h<.96;this.line=h*this.prefs.water;
+      this.view=framing(w,this.line);
       this.unit=min(w/(this.tall?560:1000),h/(this.tall?930:760));
       this.depth=max(75,min(w*.46,h*.36));
       if (oldH) {
         for (const f of this.fish) {
           f.x*=w/oldW;f.y=this.line+(f.y-oldY)*(h-this.line)/(oldH-oldY); f.timer=0;
+          f.len=this.size(f);this.constrain(f);
         }
         this.food=[];this.rings=[];this.air=[];
       } else {
@@ -72,23 +102,42 @@ const Pond = (() => {
     }
     size(f) {
       // Keep the smallest newborns easy to recognise and click at desktop scale.
-      const visibleFry=clamp(44/f.type.length,.28,.52);
-      return min(this.width*.32,(this.height-this.line)*.53,
-        f.type.length*this.unit*this.prefs.zoom*f.factor*mix(visibleFry,1,f.displayGrowth)*(.65+.45*f.z));
+      const visibleFry=f.type.group===3?.42:clamp(44/f.type.length,.28,.52);
+      const scale=f.type.group===3?1.18:1;
+      return min(this.width*.32,(this.height-this.line)*(f.type.group===3?.67:.53),
+        f.type.length*this.unit*this.prefs.zoom*scale*f.factor*mix(visibleFry,1,f.displayGrowth)*(.65+.45*f.z));
+    }
+    constrain(f){
+      const room=this.height-this.line,len=f.len,veil=f.type.mesh===0||f.type.mesh===2;
+      const nose=len*(veil?.375:.17),slope=abs(sin(f.pitch));
+      const head=min(len*(f.type.extent+slope*.29),room*.45);
+      // When diving, the upper ray of the veil needs extra clearance above
+      // the fish. The lower ray needs it below the fish on ascent.
+      const tail=veil?max(head,min(room*.627,len*(.226*cos(f.pitch)+(.76+.17*f.displayGrowth)*slope))):head;
+      // As the nose turns back into open water, push away from the wall
+      // smoothly, leaving the flexible rays in the wake of the turn.
+      const bearing=veil?cos(f.yaw)*cos(f.pitch):0;
+      f.x=clamp(f.x,nose+len*.295*max(0,bearing)**2,this.width-nose-len*.295*min(0,bearing)**2);
+      f.y=clamp(f.y,this.line+(f.pitch>0?tail:head),this.height-(f.pitch<0?tail:head)-room*.026);
     }
     create(record,i=-1) {
       const r=randomSeed(record.seed), type=types[record.kind];
       const points=[ [.30,.35,.90,1],[.71,.25,.83,-1],[.23,.77,.86,1],[.68,.63,.68,-1],
         [.54,.52,.94,-1],[.76,.77,.92,1],[.14,.52,.57,1],[.46,.22,.62,1],[.87,.40,.44,-1],[.59,.73,.45,-1],
         [.45,.14,.20,1],[.50,.19,.27,1],[.43,.24,.31,1],[.39,.16,.12,1],[.53,.125,.29,1],[.35,.255,.24,1] ];
-      const [x,y,z,sign]=points[i]||[.20+r()*.60,.20+r()*.55,.15+r()*.78,r()>.5?1:-1];
+      // The two founding koi enter the shaft of light at different depths.
+      const pair=i>=0&&this.prefs.stock.length===2&&this.prefs.stock[0].kind===0&&this.prefs.stock[1].kind===1;
+      const [x,y,z,sign]=pair?(i===0?[.485,.421,.934,-1]:[.646,.617,.819,-1]):
+        points[i]||[.20+r()*.60,.20+r()*.55,.15+r()*.78,r()>.5?1:-1];
       const genes=traits(record);
       const f={record,type,genes,growth:grown(record,this.now),displayGrowth:grown(record,this.now),following:false,shyUntil:0,heart:0,x:x*this.width,y:this.line+(this.height-this.line)*y,z,
         yaw:(sign>0?0:PI)+(r()-.5)*.57,pitch:(r()-.5)*.65,phase:r()*TAU,stroke:1,
         bend:0,speed:type.speed*(.6+r()*.4),timer:0,drift:r()*TAU,sense:0,
         factor:genes.max10/(type.cap*8.5),vx:0,vy:0,vz:0,turn:1,tx:0,ty:0,tz:0};
       f.len=this.size(f);
+      if(pair){f.pitch=i===0?-.022:-.087;f.yaw=PI+(f.yaw-PI)*.36;}
       if(i>=16||(i>=10&&type.mesh!==3))this.place(f,false);
+      this.constrain(f);
       this.fish.push(f);this.goal(f,sign,i>=0);
       return f;
     }
@@ -160,7 +209,12 @@ const Pond = (() => {
       for(const f of this.fish){
         const dx=x-f.x,dy=y-f.y,c=cos(f.pitch),s=sin(f.pitch),u=cos(f.yaw)<0?-1:1;
         const a=max(10,f.len*(.15+.31*abs(cos(f.yaw)))),b=max(9,f.len*min(.34,f.type.extent*.84));
-        if(((dx*c+u*dy*s)/a)**2+((dy*c-u*dx*s)/b)**2<=1&&(!best||f.z>best.z))best=f;
+        if(best&&f.z<=best.z)continue;
+        if(((dx*c+u*dy*s)/a)**2+((dy*c-u*dx*s)/b)**2<=1){best=f;continue;}
+        const tail=silhouette(f);
+        if(!tail.veil)continue;
+        const t=clamp((dx*tail.dx+dy*tail.dy)/tail.d2,.34,1);
+        if(hypot(dx-t*tail.dx,dy-t*tail.dy)<=max(7,f.len*(.067+.071*t)))best=f;
       }
       return best;
     }
@@ -330,7 +384,7 @@ const Pond = (() => {
             dy+=(f.y<b.y?-1:1)*v*1.9;
           }
         }
-        const border=max(len*.52,min(w*.11,speed*.67))*(target?.65:1);
+        const border=max(len*(f.type.group===3&&!target&&!follow?.89:.52),min(w*.11,speed*.67))*(target?.65:1);
         const headroom=min(rh*.39,len*(f.type.extent+.08)+14*u);
         const bx=clamp((border-f.x)/border)-clamp((f.x-w+border)/border);
         const by=clamp((line+headroom-f.y)/headroom)-clamp((f.y-h+headroom)/headroom);
@@ -349,17 +403,18 @@ const Pond = (() => {
         const pulse=1+.085*cos(2*f.phase);
         f.speed=approach(f.speed,speed*drive*pulse*(1-.38*clamp(abs(turn))),3.1,dt);
         f.stroke=approach(f.stroke,.38+.68*drive+abs(f.bend)*.46,4,dt);
-        f.phase=(f.phase+dt*TAU*f.type.beat*(.45+.52*f.stroke))%TAU;
+        // Frequencies of the jaw, fins and tail are in hundredths of a
+        // swimming cycle. Wrap at their shared period to avoid a visible snap.
+        f.phase=(f.phase+dt*TAU*f.type.beat*(.45+.52*f.stroke))%(TAU*100);
         f.vx=f.speed*cos(f.yaw)*cos(f.pitch);f.vy=f.speed*sin(f.pitch);f.vz=f.speed*sin(f.yaw)*cos(f.pitch);
         const cushion=clamp(f.vx>0?(w-f.x)/border:f.x/border,.09,1);
-        f.x=clamp(f.x+f.vx*dt*cushion,len*.17,w-len*.17);
-        const dyLimit=min(len*(f.type.extent+abs(sin(f.pitch))*.29),rh*.45);
-        f.y=clamp(f.y+f.vy*dt,line+dyLimit,h-dyLimit-rh*.026);
+        f.x+=f.vx*dt*cushion;f.y+=f.vy*dt;
+        this.constrain(f);
         f.z=clamp(f.z+f.vz*dt/depth,.018,.985);
         if(this.rng()<dt*.016)this.burst(mx,my,1+floor(this.rng()*2));
       }
     }
   }
-  return {...book,PI,TAU,clamp,mix,approach,angle,randomSeed,seasons,seasonLabel,nowSeason,defaults,sanitize,PondWorld};
+  return {...book,PI,TAU,clamp,mix,approach,angle,randomSeed,seasons,seasonLabel,nowSeason,painting,framing,silhouette,defaults,sanitize,PondWorld};
 })();
 if(typeof module!=='undefined') module.exports=Pond;

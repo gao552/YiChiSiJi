@@ -25,54 +25,51 @@ Pond.Effects=(()=>{
      this.ctx.setTransform(s,0,0,s,0,0);
    }
    cascade(world) {
-     const {width:w,height:h,line,time:t,tall,unit}=world,c=this.ctx;
-     const pts=[[.18,.637,.016],[.234,.819,.031]];
-     for(const [x,y,z] of pts) {
-       const ox=w*x,oy=y*line,rad=z*w;
-       c.fillStyle='rgb(255,255,246)';
-       for(let i=0;i<42;i++){
-         let [a,b,d,e]=this.dust[i];
-         let q=frac(t*(1.54+b*1.52)+d),fling=2*(a-.5);
-         c.globalAlpha=(1-q)*(.41+e*.43);
-         c.beginPath();
-         c.arc(ox+fling*rad*(.63+.88*q), oy+rad*(b-.3)*.16-rad*(.22+e*.31)*4*q*(1-q),
-           (.42+.85*b)*unit,0,TAU);
-         c.fill();
-       }
-       for(let i=0;i<6;i++){
-         let [a,b,d]=this.dust[i+45],q=frac(t*.53+d),s=rad*(.86+q);
-         c.globalAlpha=.34*sin(q*PI);
-         c.drawImage(this.vapor,ox+rad*(a-.5)*1.48+q*rad*.36-s/2,oy-s*(.32+q*.47),s,s*.93);
-       }
-       for(let i=0;i<3;i++){
-         let q=frac(t*.70+i/3),s=rad*(.65+1.18*q);
-         c.lineWidth=(1.55-q)*unit;c.strokeStyle='#fffff0';
-         c.globalAlpha=.59*sin(PI*q);
-         c.beginPath();c.ellipse(ox,oy+unit*2,s,s*.175,0,.12,PI-.24);c.stroke();
-       }
+     const {width:w,line,time:t,view,unit}=world,c=this.ctx;
+     const ox=w*view.screenX(.184),oy=line*view.screenY(.89),rad=15*unit;
+     c.fillStyle='rgb(255,255,246)';
+     for(let i=0;i<15;i++){
+       let [a,b,d,e]=this.dust[i];
+       let q=frac(t*(1.54+b*1.52)+d),fling=2*(a-.5);
+       c.globalAlpha=(1-q)*(.29+e*.37);
+       c.beginPath();
+       c.arc(ox+fling*rad*(.63+.88*q), oy+rad*(b-.3)*.16-rad*(.22+e*.31)*4*q*(1-q),
+         (.42+.85*b)*unit,0,TAU);
+       c.fill();
+     }
+     for(let i=0;i<6;i++){
+       let [a,b,d]=this.dust[i+45],q=frac(t*.53+d),s=rad*(.86+q);
+       c.globalAlpha=.23*sin(q*PI);
+       c.drawImage(this.vapor,ox+rad*(a-.5)*1.48+q*rad*.36-s/2,oy-s*(.32+q*.47),s,s*.93);
+     }
+     for(let i=0;i<3;i++){
+       let q=frac(t*.70+i/3),s=rad*(.65+1.18*q);
+       c.lineWidth=(1.55-q)*unit;c.strokeStyle='#fffff0';
+       c.globalAlpha=.43*sin(PI*q);
+       c.beginPath();c.ellipse(ox,oy+unit*2,s,s*.175,0,.12,PI-.24);c.stroke();
      }
      c.globalAlpha=1;
    }
    above(world,climate,n){
-     const c=this.ctx,{width:w,line,unit:u}=world,t=climate.t;
+     const c=this.ctx,{width:w,line,unit:u,view}=world,t=climate.t;
      c.save();
      c.beginPath();c.rect(0,0,w,line);c.clip();
-     // Reflected lights drift in the channel between landing, bridge and reeds.
-     for(let i=0;i<48*n;i++){
+     // Broken reflections in the lamp and sky trails.
+     for(let i=0;i<29*n;i++){
        let [a,b,d,e]=this.dust[16+i];
-       let x=.174+.659*a,q=frac(t*(.36+e*.36)+b),y=.883+d*.104;
-       if(x>.549&&x<.801)y-=.166*b;
+       let x=view.screenX(i%3?.67+.24*a:.179+.116*a),q=frac(t*(.33+e*.34)+b);
+       let y=view.screenY(.909+d*.077);
        const v=pow(sin(q*PI),6),r=(4+9*d)*u;
        c.globalAlpha=.54*v;c.drawImage(this.glow,x*w-r,y*line-r*.5,r*2,r);
        c.globalAlpha=v;c.fillStyle='#ffffdf';c.beginPath();
        c.ellipse(x*w+u*sin(t+e),y*line,u*(1+4.6*d)*v+.03,u*.54,0,0,TAU);c.fill();
      }
      if(climate.glow>.002){
-       for(let i=0;i<48*n;i++){
+       for(let i=0;i<17*n;i++){
          let [a,b,d,e,k]=this.dust[i];
          const phase=TAU*(t*(.054+e*.064)+k);
-         const x=frac(a+.022*t*(d-.5)+.023*sin(phase))*w;
-         const y=(.345+.53*b+.064*cos(phase*1.4))*line;
+         const x=view.screenX(.028+.356*a+.034*sin(phase))*w;
+         const y=view.screenY(.545+.315*b+.042*cos(phase*1.4))*line;
          const light=pow(.5+.5*sin(phase*3.4),2);
          const r=(9+d*13)*u*(.78+light*.36);
          c.globalAlpha=light*(.68+.32*k)*climate.glow;
@@ -81,7 +78,7 @@ Pond.Effects=(()=>{
      }
      c.lineCap='round';
      for(const a of climate.strikes){
-       const p=a.age/a.life,x=a.x*w,y=a.y*line;
+       const p=a.age/a.life,x=view.screenX(a.x)*w,y=view.screenY(a.y)*line;
        if(a.wet){
          const r=u*(.5+(6+10*a.z)*p);
          c.globalAlpha=(1-p)*(.35+.49*a.z);
@@ -100,7 +97,7 @@ Pond.Effects=(()=>{
      }
      for(const a of climate.motes){
        const {z,kind,spin,phase}=a;
-       let x=a.x*w,y=a.y*line;
+       let x=view.screenX(a.x)*w,y=view.screenY(a.y)*line;
        if(x<0||x>w)continue;
        const opacity=clamp((a.stop-a.y)*78+.38)*(.46+.51*z);
        c.globalAlpha=opacity;
@@ -153,7 +150,7 @@ Pond.Effects=(()=>{
        c.globalAlpha=.16*clamp((level-.43)*2);
        c.drawImage(this.shadow,f.x-len*.57,max(f.y+len*.13,y),len*1.18,len*.20);
      }
-     for(let i=0;i<floor(n*(tall?84:143));i++){
+     for(let i=0;i<floor(n*(tall?61:104));i++){
        const [a,b,d,e,k]=this.dust[i],q=frac(t*(.018+d*.028)+b);
        const x=frac(a+.012*sin(q*8.+d*8)+.008*cos(t*.72+b*6))*w;
        const y=line+(1-q)*rh;
@@ -162,9 +159,9 @@ Pond.Effects=(()=>{
        c.drawImage(d>.85?this.glow:this.bokeh,x-r,y-r,2*r,2*r);
      }
      // Pearl bubbles from the base of the plants.
-     for(let i=0;i<floor(26*n);i++){
+     for(let i=0;i<floor(15*n);i++){
        const [a,b,d,e]=this.dust[56+i],q=frac(t*(.056+.116*e)+a);
-       const x=(i%2?.862:.135)*w+u*(14*sin(14*q+e*8)+(b-.5)*65);
+       const x=world.view.screenX(i%3?.231:.897)*w+u*(14*sin(14*q+e*8)+(b-.5)*65);
        const y=line+rh*(1-q)*.77;
        this.bubble(x,y,(.62+d*2.1)*u*(.59+q),.69*sin(PI*q));
      }

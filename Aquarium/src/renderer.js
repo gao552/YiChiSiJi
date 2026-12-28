@@ -1,8 +1,8 @@
 'use strict';
 Pond.Renderer=(()=>{
- const {seasons,clamp,mix,randomSeed}=Pond;
- const sun=[[1,.864,.720],[1,.971,.699],[1,.785,.39],[.66,.85,1]];
- const fog=[[.26,.57,.50],[.087,.407,.39],[.14,.36,.28],[.08,.31,.47]];
+ const {randomSeed}=Pond;
+ const sun=[[1,.943,.809],[1,.923,.686],[1,.814,.48],[.80,.91,1]];
+ const fog=[[.54,.718,.545],[.45,.657,.539],[.615,.653,.485],[.375,.60,.673]];
  const tint=(set,weights)=>[0,1,2].map(i=>weights.reduce((v,w,k)=>v+w*set[k][i],0));
  function link(gl,v,f) {
    const p=gl.createProgram();
@@ -25,6 +25,9 @@ Pond.Renderer=(()=>{
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.i,gl.STATIC_DRAW);
    let off=0;
    [3,3,2,3].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,44,off);off+=size*4;});
+   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+   gl.bufferData(gl.ARRAY_BUFFER,Pond.ink.coordinates(family,data),gl.STATIC_DRAW);
+   gl.enableVertexAttribArray(4);gl.vertexAttribPointer(4,3,gl.FLOAT,false,12,0);
    let x0=1,x1=-1,y0=1,y1=-1;
    for(let i=0;i<data.v.length;i+=11){
      const x=data.v[i],y=data.v[i+1];
@@ -62,26 +65,35 @@ Pond.Renderer=(()=>{
      this.garden=new Pond.Shore(gl,link,tex,this.noise);this.rings=new Float32Array(20);
      this.reset=true;this.ready=false;
      gl.useProgram(this.w.p);
-     ['shore','randomTex','springWater','summerWater','autumnWater','winterWater'].forEach((k,i)=>gl.uniform1i(this.w[k],i));
+     ['shore','randomTex','pool'].forEach((k,i)=>gl.uniform1i(this.w[k],i));
+     gl.useProgram(this.f.p);
+     gl.uniform1i(this.f.pearlMap,0);gl.uniform1i(this.f.studies,1);gl.uniform1i(this.f.terrapin,2);
      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
      gl.clearColor(.051,.149,.158,1);
    }
-   async init(climate,tall){
-     await this.garden.init(climate,tall);
+   async init(climate){
+     this.ink??=Promise.all(['pearl','studies','terrapin'].map(async k=>{
+       const img=new Image();
+       img.src=window.embeddedScenes?.[k]||Pond.painting.src(k);
+       await img.decode();
+       return tex(this.gl,img);
+     }));
+     [this.skin]=await Promise.all([this.ink,this.garden.init(climate)]);
      this.ready=this.garden.ready;
    }
    draw(world,climate) {
      if(!this.ready)return;
      this.garden.update(climate);
      const gl=this.gl,w=this.w;
-     const {width,height,time,prefs}=world;
+     const {width,height,time,prefs,view}=world;
      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
      gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
      gl.bindVertexArray(null);gl.useProgram(w.p);
-     const textures=[this.garden.surface,this.noise,...this.garden.submerged];
+     const textures=[this.garden.surface,this.noise,this.garden.pool];
      for(let i=0;i<textures.length;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,textures[i]);}
      gl.uniform4f(w.params,time%24000,climate.target,prefs.light,prefs.water);
-     gl.uniform4f(w.scene,world.tall?1:0,width,height,climate.p);
+     gl.uniform3f(w.frame,view.span,view.bend,view.top);
+     gl.uniform2f(w.scene,width/height,climate.p);
      gl.uniform3fv(w.sunlight,tint(sun,climate.water));
      gl.uniform1f(w.sharpness,prefs.sharpness);
      gl.uniform3fv(w.skyLight,tint(sun,climate.air));
@@ -95,13 +107,17 @@ Pond.Renderer=(()=>{
      gl.uniform1i(w.hits,count);
      if(count>0) gl.uniform4fv(w.ripples,this.rings);
      gl.drawArrays(gl.TRIANGLES,0,3);
-     this.drawFish(world.fish,width,height,time,2+climate.water[3],prefs.light,prefs.water,tint(fog,climate.water));
+     this.drawFish(world.fish,width,height,time,2+climate.water[3],prefs.light,prefs.water,tint(fog,climate.water),view);
    }
-   drawFish(fish,width,height,time,season,light,water,mist){
+   drawFish(fish,width,height,time,season,light,water,mist,view){
      const gl=this.gl,p=this.f;
      gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
      gl.useProgram(p.p);
+     for(let i=0;i<this.skin.length;i++){
+       gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,this.skin[i]);
+     }
      gl.uniform2f(p.viewport,width,height);
+     gl.uniform3f(p.frame,view?.span??1,view?.bend??0,view?.top??0);
      gl.uniform4f(p.params,time%24000,season,light,water);gl.uniform3fv(p.fog,mist);
      gl.disable(gl.BLEND);
      const sorted=fish.slice().sort((a,b)=>a.z-b.z);

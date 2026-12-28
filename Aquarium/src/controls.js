@@ -24,10 +24,10 @@ Pond.Controls=(()=>{
  const button=(id,label,icon='',cls='',title='')=>`<button type="button" class="${cls}" data-act="${id}" title="${esc(title||label)}" aria-label="${esc(title||label)}">${icon?ico(icon):''}${label}</button>`;
  const choice=(key,options,chosen)=>`<div class="choices">${options.map(([v,label])=>button(key+'@'+v,label,'',String(v)===String(chosen)?'on':'')).join('')}</div>`;
  const tabNames=[['fish','养鱼'],['season','四季'],['apps','应用'],['settings','设置']];
- const seasonNames=['桃溪初晴','夏山听泉','枫渡斜阳','寒江月雪'];
+ const seasonNames=['桃溪初晴','夏山听泉','枫渡斜阳','寒江暮雪'];
  const section=(title,end='')=>`<div class="sectionTitle"><h3>${title}</h3>${end}</div>`;
  const hint=t=>`<p class="note">${t}</p>`;
- const art=name=>'assets/shore-'+name+'.png';
+ const art=Pond.painting.src;
  class Controls {
    constructor(s) {
      this.s=s;this.tab='fish';this.opened=false;this.clean=false;

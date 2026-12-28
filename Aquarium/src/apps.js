@@ -35,7 +35,7 @@ Pond.Bubbles=(()=>{
    constructor(world,open){
      this.world=world;this.open=open;this.apps=[];this.items=[];
      this.rng=randomSeed(1269);this.sheet=false;this.hot=null;this.drag=null;this.bottom=0;this.time=0;
-     this.lens=[lens('#80e2e1'),lens('#ffefa5')];
+     this.lens=[lens('#f1dfae'),lens('#ffefa5')];
    }
    set(list) {
      const old=new Map(this.apps.map(v=>[v.id,v]));
@@ -84,6 +84,7 @@ Pond.Bubbles=(()=>{
        if(b.swapping)continue;
        let dist=hypot(x-b.x,y-b.y);
        if(dist<d&&dist<=b.r*b.s+6 || this.sheet&&Math.abs(x-b.x)<this.dx*.43&&y>b.y&&y<b.y+this.dy*.45+8){
+         if(!this.sheet&&b.clarity<.44&&this.hot!==b&&this.world.hit(x,y))continue;
          d=dist;best=b;
        }
      }
@@ -127,12 +128,12 @@ Pond.Bubbles=(()=>{
    step(dt) {
      if(this.sheet||!this.items.length)return;
      const {prefs,fish}=this.world;
-     const arr=this.items;
+     const arr=this.items,shapes=fish.map(Pond.silhouette);
      const s=clamp(dt,0,.070)*prefs.bubbleSpeed,t=(this.time+=s);
      for(let i=0;i<arr.length;i++){
        let b=arr[i],held=b===this.hot||b===this.drag?.b;
        b.s=approach(b.s,held?1.25:1,14,dt);
-       if(held)continue;
+       if(held){b.clarity=1;continue;}
        b.age+=dt;
        if(b.age>b.limit&&this.pool.length){
          b.swapping=true;
@@ -143,13 +144,20 @@ Pond.Bubbles=(()=>{
        }
        let ax=sin(t*.43+b.phase)*9+sin(t*.26+b.y*.015)*7;
        let ay=cos(t*.47+b.phase*2)*8+sin(t*.36+b.x*.011)*8;
-       for(const f of fish) {
-         let dx=b.x-f.x,dy=(b.y-f.y)*1.7;
-         let d=hypot(dx,dy),safe=b.r+f.len*.58;
-         if(d>=safe||d<.1)continue;
-         let force=(1-d/safe)*58/d;
-         ax+=dx*force;ay+=dy*force*1.26;
+       let clarity=1;
+       for(let j=0;j<fish.length;j++) {
+         const f=fish[j],tail=shapes[j];
+         let dx=b.x-f.x,dy=b.y-f.y;
+         const k=clamp((dx*tail.dx+dy*tail.dy)/tail.d2,-.44,.94);
+         dx-=tail.dx*k;dy-=tail.dy*k;
+         const d=max(.1,hypot(dx,dy)),gap=b.r+f.len*(k>.4&&tail.veil?.145:f.type.extent*.93);
+         const safe=gap+max(18,f.len*.23);
+         if(d>=safe)continue;
+         clarity=min(clarity,.23+.77*clamp((d-gap*.62)/(safe-gap*.62)));
+         const force=(1-d/safe)*116/d;
+         ax+=dx*force;ay+=dy*force*1.32;
        }
+       b.clarity=approach(b.clarity??1,clarity,8,dt);
        b.vx=(b.vx+ax*s)*exp(-s*.64);b.vy=(b.vy+ay*s)*exp(-s*.71);
        b.x+=b.vx*s;b.y+=b.vy*s;
      }
@@ -181,7 +189,7 @@ Pond.Bubbles=(()=>{
        const r=b.r*b.s;
        c.save();
        c.globalAlpha=active||this.sheet?1:
-         this.world.prefs.opacity*(.69+.31*b.z)*clamp(b.age*2)*clamp(b.limit+1.-b.age+(this.pool.length?0:1e6));
+         this.world.prefs.opacity*(.54+.36*b.z)*(b.clarity??1)*clamp(b.age*2)*clamp(b.limit+1.-b.age+(this.pool.length?0:1e6));
        if(!this.sheet||active) c.drawImage(this.lens[active?1:0],x-r*1.125,y-r*1.125,r*2.25,r*2.25);
        const ir=r*(this.sheet?.91:.705);
        if(!this.sheet){c.translate(x,y);c.rotate(.095*sin(this.time*.69+b.phase));c.translate(-x,-y);}

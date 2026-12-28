@@ -24,38 +24,45 @@ Pond.mesh = (() => {
         if(a<n&&b<m)this.i.push(q,q+m+1,q+1,q+1,q+m+1,q+m+2);
       }
     }
-    ell(center,radius,material,n=14,m=9,rot=0,joint=0,sign=0) {
-      const axis=(u,v)=>[cos(u*TAU)*sin(v*PI),cos(v*PI),sin(u*TAU)*sin(v*PI)];
-      const rotate=([x,y,z])=>[x*cos(rot)-y*sin(rot),x*sin(rot)+y*cos(rot),z];
-      this.grid(n,m,material,(u,v)=>{
-        const p=rotate(axis(u,v).map((k,i)=>k*radius[i]));
-        return [...p.map((k,i)=>k+center[i]),u,v,joint,sign];
-      },(u,v)=>norm(rotate(axis(u,v).map((k,i)=>k/radius[i]))));
-    }
     tube(p0,p1,p2,r0,r1,mat,s=0) {
       this.grid(9,5,mat,(t,v)=>{
         const c=p0.map((p,i)=>(1-t)**2*p+2*t*(1-t)*p1[i]+t*t*p2[i]);
         const r=mix(r0,r1,t);return [c[0]+r*cos(v*TAU),c[1]+r*sin(v*TAU),c[2],t,v,0,s];
       });
     }
+    // Reuse the end rings of the body. A short rounded muzzle and tail
+    // root close the profile when a fish turns head-on to the viewer.
+    caps(n,m,section) {
+      for(const u of [0,1]){
+        const q=section(u),sign=u?-1:1,tip=this.v.length/11,base=u*n*(m+1);
+        this.v.push(q.x+sign*q.rz*.67,q.cy,0,sign,0,0,u,0,0,0,0);
+        for(let i=base;i<base+m;i++){
+          if(u)this.i.push(tip,i+1,i);
+          else this.i.push(tip,i,i+1);
+        }
+      }
+    }
     done(){return {v:new Float32Array(this.v),i:new Uint16Array(this.i),solid:this.solid??this.i.length};}
   }
   function fish(family) {
     const g=new Mesh();
     const gold=family===1,veil=family===2,medaka=family===3,guppy=family===4;
-    const end=veil?.625:guppy?.62:gold?.61:.764;
-    const radY=(gold?.181:medaka?.092:guppy?.105:veil?.100:.114);
+    const carp=family===0||veil;
+    const end=veil?.675:guppy?.62:gold?.565:.764;
+    const radY=(gold?.209:medaka?.087:guppy?.098:veil?.093:.108);
     const radZ=gold?.139:medaka?.073:guppy?.078:veil?.076:.097;
-    const top=gold?[.082,.51,.88,1.15,1.22,1.17,1.03,.82,.57,.32,.24]:
-      [.070,.56,.77,.94,1,1,.88,.69,.49,.32,.28];
-    const bottom=gold?[.063,.61,.89,.99,.95,.93,.86,.72,.57,.35,.20]:
-      [.085,.67,.86,.985,.99,.88,.69,.49,.32,.24,.26];
+    const top=gold?[.067,.326,.487,.658,.957,1.10,1.15,1.11,.95,.67,.354]:
+      carp?[.145,.573,.814,.963,1.04,.98,.813,.60,.394,.243,.167]:
+      [.105,.544,.822,.964,1,1,.946,.796,.635,.46,.42];
+    const bottom=gold?[.088,.45,.67,.838,.963,1.04,1.11,1.12,1.038,.792,.272]:
+      carp?[.145,.715,.936,1.013,1.008,.889,.688,.477,.296,.214,.165]:
+      [.08,.563,.798,.957,.986,.91,.847,.763,.57,.447,.36];
     const width=[.14,.73,.91,1,1,.93,.78,.58,.39,.23,.20];
     function section(u) {
       const a=radY*spline(top,u),b=radY*spline(bottom,u);
       return {x:.34-end*u,ry:(a+b)/2,cy:(a-b)/2+(gold?.008:-.009)*u,rz:radZ*spline(width,u)};
     }
-    g.grid(48,32,0,(u,v)=>{
+    g.grid(carp?64:48,carp?40:32,0,(u,v)=>{
       const q=section(u),a=v*TAU;
       return [q.x,q.cy+q.ry*cos(a),q.rz*sin(a),u,cos(a)];
     },(u,v)=>{
@@ -63,43 +70,76 @@ Pond.mesh = (() => {
       const dx=(q.x-p.x),dy=(q.cy-p.cy)+(q.ry-p.ry)*c,dz=(q.rz-p.rz)*s;
       return norm([-(dy*c/r.ry+dz*s/r.rz)/dx,c/r.ry,s/r.rz]);
     });
-    // Eyes sit on the curved cheeks, with a distinct iris, pupil and catchlight.
-    const eu=gold?.154:.135,eq=section(eu),er=gold?.034:medaka?.029:guppy?.028:.021;
-    for(const side of [-1,1]) {
-      const ez=eq.rz*.96,ey=eq.cy+eq.ry*.18;
-      g.ell([eq.x,ey,side*ez],[er*1.10,er,er*.74],1);
-      g.ell([eq.x+.002,ey,side*(ez+.52*er)],[er*.78,er*.81,er*.36],2);
-      g.ell([eq.x+.003,ey+.0004,side*(ez+.77*er)],[er*.59,er*.625,er*.23],3);
-      g.ell([eq.x+.006,ey+er*.33,side*(ez+.96*er)],[er*.20,er*.21,er*.08],4,8,5);
-      if(!gold&&!medaka&&!guppy) {
-        g.tube([.316,-.019,.026*side],[.30,-.052,.057*side],[.252,-.059,.064*side],.0041,.0005,5,side);
-        g.tube([.326,-.016,.016*side],[.328,-.04,.029*side],[.306,-.044,.047*side],.003,.0004,5,side);
-      }
+    g.caps(carp?64:48,carp?40:32,section);
+    // The painted eyes and operculum lie on the face itself. Mouth movement
+    // follows the jaw in the vertex shader. Only the barbels leave the skin.
+    if(carp)for(const side of [-1,1]){
+      g.tube([.326,-.012,.029*side],[.310,-.062,.064*side],[.294,-.081,.079*side],.0045,.0006,5,side);
+      g.tube([.33,-.013,.019*side],[.329,-.036,.046*side],[.316,-.051,.056*side],.003,.0004,5,side);
     }
-    g.ell([.334,.000,.0],[.010,.009,.022],5,14,7);
-    g.ell([.333,-.011,0],[.009,.006,.019],5,14,7,0,1);
-    g.ell([.341,-.005,0],[.0036,.0028,.018],3,10,6);
     g.solid=g.i.length;
     const root=section(1);
+    if(carp){
+      // Two separately cambered lobes, swept back from the peduncle.
+      for(const side of [-1,1])g.grid(38,14,6,(t,v)=>{
+        const [x,a,b]=Pond.ink.tail(t,side);
+        const length=(veil?.573:.491)*(x-1401)/739*(side<0?.887:1.);
+        const width=(b-a)*(.60+.36*(1-t)**4);
+        const arc=(410-.5*(a+b)+width*(v-.5))*(veil?.000661:.000516)*(side<0?.832:1.);
+        const flute=.005*sin(v*PI*8+2.1*t)*t*t;
+        return [root.x+.021-length+flute-.028*t*t*sin(v*PI),root.cy+arc+.016*t+.011*t*sin(t*TAU),
+          side*(.015*t*sin(v*PI)+flute),t,v,0,side];
+      });
+      // A pair of short streamers between the main rays.
+      for(const side of [-1,1])g.grid(16,5,6,(t,v)=>{
+        const lift=side*((.008+.004*sin(PI*t))*(1-t)*v+.037*t*t);
+        return [root.x+.009-(.217+.025*side)*t,root.cy+lift+.011*sin(t*PI),
+          .014*t*t*side,t,v,0,0];
+      });
+      // Tapered dorsal and anal fins with a swept leading ray.
+      for(const dorsal of [true,false]){
+        g.grid(19,26,7,(t,v)=>{
+          const q=section(dorsal?.338+.418*v:.697+.134*v);
+          const rim=spline([.96,.918,.676,.64,.414,.353,.217,.332,.21,.242,.11],v);
+          const h=(dorsal?(veil?.112:.094):.052)*rim;
+          const drag=(dorsal?.163:.119)*t*(.85+.28*v+.086*sin(6.4*PI*v+1.3));
+          return [q.x-drag,q.cy+(dorsal?1:-1)*(.94*q.ry+h*t+.010*t*sin(v*12.+2.6*t)),
+            t*.013*sin(6*v+2*t),t,v,0,dorsal?1:-1];
+        });
+      }
+      // Paired pectoral and pelvic fins. Each leaf has an attached root,
+      // a cambered lifting surface and a pointed, free trailing edge.
+      for(const side of [-1,1])for(const pelvic of [false,true]){
+        const q=section(pelvic?.579:.293);
+        g.grid(24,18,8,(t,v)=>{
+          const span=(pelvic?.158:veil?.286:.206);
+          const arch=pow(max(0,sin(t*PI)),.79),s=v-.5;
+          const edge=(.036*(1-t)+.051*arch)*(pelvic?.55:1);
+          const fall=pelvic?.077+.058*t:.042+.145*t+.014*sin(PI*1.67*t);
+          return [q.x-span*t+.55*s*edge,q.cy-fall-s*edge,
+            side*(q.rz*(pelvic?.50:.913)+span*(.44*t+.11*arch*sin(PI*v))),t,v,pelvic?3:2,side];
+        });
+      }
+      return g.done();
+    }
     // Caudal fan. Material 6 uses (t, ray index) for the membranous rays.
     for(const leaf of (gold?[-1,1]:[0])){
       g.grid(19,32,6,(t,v)=>{
-        const k=v*2-1,a=abs(k),f=veil?.395:gold?.40:guppy?.396:.256;
-        const long=guppy?1-.32*a*a:gold?(.83+.17*a-.12*pow(a,8)):(.67+.41*pow(a,1.7)-.1*pow(a,16));
-      const depth=guppy?.204:gold?.183:veil?.162:.140;
-        let y=k*(.024*(1-t)+depth*t)+(gold?-.033:veil?-.022:.006)*t*t;
-        const r=t*.01*sin(v*PI*11)*t;
-      return [root.x+.025-f*long*t+r*.38+.036*pow(a,19)*t,root.cy+y+r*.24,
-          leaf*(.14*t*t+.03*pow(k,2)*t)+.012*t*sin(v*PI*5),t,v,0,leaf];
+        const k=v*2-1,a=abs(k),f=gold?.40:guppy?.396:.256;
+        const long=guppy?1-.32*a*a:gold?(.818+.248*a-.168*pow(a,8)):(.67+.41*pow(a,1.7)-.1*pow(a,16));
+        const depth=guppy?.204:gold?.183:.140;
+        let y=k*(.024*(1-t)+depth*t)+(gold?-.033:.006)*t*t;
+        const r=t*t*((gold?.018:.009)*sin(v*PI*11)+(gold?.035*sin(v*PI*4+t*1.7):0));
+        return [root.x+.025-f*long*t+r*.38+.036*pow(a,19)*t,root.cy+y+r*.39,
+          leaf*(.161*t*t+.04*pow(k,2)*t)+.012*t*sin(v*PI*5),t,v,0,leaf];
       });
     }
-    // Dorsal sail grows from the varying back profile, including the long
-    // trailing filament in the veil variety.
+    // Dorsal sail grows from the arch of the back.
     g.grid(16,22,7,(t,v)=>{
       const start=gold?.29:.32,q=section(mix(start,.83,v));
       let fin=spline([.02,.76,.99,.87,.68,.57,.53,.37,.29,.18,0],v);
-      let height=fin*t*(gold?.152:veil?.102:guppy?.122:.082);
-      return [q.x-t*(veil?.17:gold?.114:.073)*(.55+v*.68),q.cy+q.ry*.90+height,
+      let height=fin*t*(gold?.152:guppy?.122:.082);
+      return [q.x-t*(gold?.114:.073)*(.55+v*.68),q.cy+q.ry*.90+height,
         sin(v*TAU+.3)*t*.012,t,v,0,0];
     });
     g.grid(9,12,7,(t,v)=>{
@@ -109,7 +149,7 @@ Pond.mesh = (() => {
     // Each paired fin rotates about a separate root, not the centre of mass.
     for(const side of [-1,1]) for(const pelvic of [false,true]){
       g.grid(14,18,8,(t,v)=>{
-        const root=section(pelvic?.56:.29),a=mix(.02,1.28,v),l=(.80+.20*sin(v*PI))*(pelvic?.088:veil?.207:.145);
+        const root=section(pelvic?.56:.29),a=mix(.02,1.28,v),l=(.80+.20*sin(v*PI))*(pelvic?.088:.145);
         const reach=(.44+.56*pow(max(0,t),.68))*t;
         return [root.x-.018*v-t*l*cos(a),root.cy-root.ry*(pelvic?.46:.18)-v*.019-l*(pelvic?.91:.61)*sin(a)*t,
           side*(root.rz*(pelvic?.38:.82)+reach*l*(.63+.32*sin(v*PI))),t,v,pelvic?3:2,side];
@@ -128,14 +168,14 @@ Pond.mesh = (() => {
     const height=betta?.099:clown?.151:cardinal?.16:tang?.191:discus?.321:scalar?.243:angel?.216:banner?.248:.231;
     const wide=betta?.070:clown?.104:cardinal?.065:tang?.086:discus?.097:.081;
     const nose=betta?.32:.40,span=betta?.569:cardinal?.668:scalar?.699:.757;
-    const head=round?[.08,.61,.84,.965,1,.986,.91,.74,.50,.215,.18]:
+    const head=round?[.081,.539,.826,.947,1,.987,.932,.817,.58,.296,.189]:
       betta?[.09,.64,.89,1,.99,.96,.84,.65,.49,.38,.32]:
-      [.057,.30,.69,.941,1,.979,.917,.79,.52,.22,.146];
+      [.051,.206,.619,.851,.971,1,.97,.881,.687,.388,.17];
     const belly=discus?[.05,.60,.826,.937,1,.97,.88,.711,.40,.17,.14]:
       betta?[.086,.54,.95,1,.96,.88,.76,.61,.45,.37,.33]:
-      [.07,.435,.758,.94,1,.955,.86,.696,.44,.195,.153];
+      [.056,.284,.604,.814,.924,.976,1,.912,.733,.397,.162];
     const girth=[.107,.524,.819,.955,1,.925,.78,.56,.36,.235,.19];
-    const mouth=long?-.012:scalar?-.032:betta?.025:round?.006:-.035;
+    const mouth=long?-.019:scalar?-.026:betta?.017:round?.008:-.030;
     function section(u){
       const flare=pow(max(0,1-u/.23),2.2);
       const top=height*spline(head,u),bottom=height*spline(belly,u);
@@ -146,18 +186,7 @@ Pond.mesh = (() => {
       const q=section(u),c=cos(v*TAU);
       return [q.x,q.cy+q.ry*c,q.rz*sin(v*TAU),u,c];
     });
-    const eu=long?.212:round?.161:betta?.143:.184,eq=section(eu);
-    const er=cardinal?.042:betta?.025:clown?.031:.026;
-    for(const side of [-1,1]){
-      const y=eq.cy+eq.ry*(long?.33:.24),z=eq.rz*(long?.933:.966);
-      for(const [dx,dy,dz,r,part] of [[0,0,0,1.18,1],[.02,0,.43,1,2],[.035,0,.71,.72,3],[.27,.34,1.025,.207,4]]){
-        g.ell([eq.x+dx*er,y+er*dy,side*(z+er*dz)],[r*er,r*er,r*er*(part===1?.64:.46)],part,14,8);
-      }
-    }
-    const tip=section(0);
-    g.ell([tip.x,mouth+.003,0],[.009,.0065,.013],5,10,7);
-    g.ell([tip.x,mouth-.007,0],[.008,.005,.012],5,10,7,0,1);
-    g.ell([tip.x+.006,mouth-.0015,0],[.004,.0019,.011],3,10,6);
+    g.caps(54,32,section);
     g.solid=g.i.length;
     const root=section(1);
     g.grid(20,40,6,(t,v)=>{
@@ -168,8 +197,8 @@ Pond.mesh = (() => {
         return [root.x+.024-r*cos(angle)-.038*t,root.cy+.026*k*(1-t)+r*.79*sin(angle),
           .036*t*sin(28*v+t*1.4)+.011*t*sin(55*v),t,v];
       }
-      const l=cardinal?.324:scalar?.246:.213,dy=cardinal?.197:scalar?.173:tang?.148:.127;
-      const chord=cardinal?.43+.63*pow(a,1.85):tang?.85+.18*a*a:1-.22*pow(a,2.8);
+      const l=cardinal?.349:scalar?.257:.221,dy=cardinal?.197:scalar?.173:tang?.148:.127;
+      const chord=cardinal?.42+.65*pow(a,1.85):tang?.785+.214*a*a:1-.32*pow(a,2.57)+.048*sin(PI*a);
       return [root.x+.028-t*l*chord+.003*wave,root.cy+k*mix(root.ry*.78,dy,t),
         .010*t*sin(16*v),t,v];
     });
@@ -226,35 +255,39 @@ Pond.mesh = (() => {
   }
   function turtle() {
     const g=new Mesh();
-    // Domed carapace, pale plastron and a separate lip.
-    g.grid(48,19,10,(u,v)=>{
-      const a=u*TAU,b=v*PI*.522;
-      let x=sin(b)*cos(a),z=sin(b)*sin(a),rim=1+.013*cos(a*23)*pow(v,6);
-      return [-.067+x*.343*rim, .211*cos(b)-.024+.017*x, .246*z*rim,x,z];
-    },(u,v)=>norm([cos(u*TAU)*sin(v*PI*.522)/.343,cos(v*PI*.522)/.211,sin(u*TAU)*sin(v*PI*.522)/.246]));
-    g.ell([-.067,-.046,0],[.346,.045,.249],11,40,10,.043);
-    g.ell([-.05,-.052,0],[.289,.069,.20],12,26,9,.035);
-    g.ell([.259,.003,0],[.126,.068,.072],13,21,10,.22,4);
-    g.ell([.382,.045,0],[.136,.085,.093],13,22,11,.04,4);
-    g.ell([.415,.006,0],[.099,.049,.080],12,18,8,.05,4);
-    g.ell([.462,.020,0],[.056,.004,.069],3,12,6,0,4);
-    g.ell([-.405,-.057,0],[.105,.027,.025],13,12,6,.14);
-    for(const s of [-1,1]) {
-      g.ell([.418,.072,.081*s],[.028,.026,.018],2,12,7,0,4,s);
-      g.ell([.421,.072,.094*s],[.017,.018,.009],3,10,6,0,4,s);
-      g.ell([.425,.078,.102*s],[.006,.006,.003],4,8,5,0,4,s);
-      g.ell([.509,.053,.028*s],[.006,.006,.005],3,8,5,0,4,s);
-      g.ell([.336,.064,.079*s],[.045,.009,.008],11,12,6,.12,4,s);
-      for(const front of [0,1]) {
-        const x=front?.135:-.268;
-        g.grid(18,12,13,(t,v)=>{
-          const a=v*TAU,d=sin(t*PI),fl=clamp(t);
-          const l=(.063+.024*fl)*pow(max(0,d),.40);
-          return [x+(front?.095:-.145)*t+cos(a)*l,-.043-.145*t+.032*sin(a)*d,
-            s*(.113+.247*t+.020*sin(a)*d),t,v,front?5:6,s];
-        });
-        for(let j=-1;j<2;j++)g.ell([x+(front?.089:-.14)+.033*j,-.185,.349*s],[.009,.022,.018],11,7,4,.12,front?5:6,s);
-      }
+    // Trace the domed carapace and the moving neck independently. The shell
+    // rolls as a unit but the neck can extend and the four feet paddle.
+    function volume(part,xs,top,bottom,width,bone=0){
+      g.grid(38,28,part,(u,v)=>{
+        const c=cos(v*TAU),x=spline(xs,u);
+        const y=mix(spline(bottom,u),spline(top,u),.5+.5*c);
+        return [(x-894)*.000608,(433-y)*.000587,spline(width,u)*sin(v*TAU),x,y,bone];
+      });
+    }
+    volume(10,[217,270,361,490,625,769,917,1058,1174,1284,1350],
+      [425,378,303,199,136,110,116,154,212,304,350],
+      [437,473,506,535,556,563,552,528,482,426,357],
+      [.001,.088,.164,.219,.247,.253,.24,.202,.157,.087,.001]);
+    volume(12,[309,465,631,845,1014,1147,1279],
+      [481,475,477,456,451,413,399],[482,525,600,620,613,561,402],
+      [.003,.127,.191,.206,.199,.143,.002]);
+    volume(13,[1225,1336,1407,1454,1513,1587,1643,1693,1710],
+      [457,384,337,275,237,196,187,194,232],
+      [461,507,491,477,421,366,333,288,241],
+      [.002,.062,.067,.069,.073,.079,.066,.043,.002],4);
+    volume(13,[62,138,210,260,307],[456,451,420,432,447],[457,476,486,488,452],[0,.012,.024,.021,.001]);
+    for(const side of [-1,1])for(const front of [0,1]){
+      const x0=front?.134:-.263;
+      g.grid(22,24,13,(t,v)=>{
+        const u=clamp(t),c=cos(v*TAU),s=sin(v*TAU);
+        const radius=spline([.036,.061,.057,.045,.048,.063,.043,.0],u);
+        const reach=front?.114*u+.039*sin(u*PI):-.147*u;
+        const web=.018*pow(u,6)*(.5+.5*cos(c*PI*3.9));
+        const tx=front?1200+58*sin(u*PI)+65*c-24*u:522-117*u+63*c;
+        const ty=front?535+204*u-26*c:580+149*u-28*c;
+        return [x0+reach+radius*c,-.041-.128*u-web+.042*s*sin(PI*t),
+          side*(.108+.207*u+.028*s*sin(PI*t)),tx,ty,front?5:6,side];
+      });
     }
     return g.done();
   }

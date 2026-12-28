@@ -12,6 +12,7 @@ try {
         @('journey',1366,768),
         @('journey',600,960),
         @('journey',3840,2160),
+        @('veil',1536,864),
         @('atlas',2208,1458)
     )){
         $name,$width,$height=$case

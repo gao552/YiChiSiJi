@@ -31,7 +31,7 @@ Pond.Climate=(()=>{
        ['暖风初至','溪冰消融','枝头抽芽','桃花次第开','桃溪初晴'],
        ['初雨入湖','山色渐青','新荷舒展','流萤初现','夏山听泉'],
        ['西风起','草木染金','枫叶转红','落叶入水','枫渡斜阳'],
-       ['初雪纷飞','松针挂雪','瓦上积白','山石覆雪','寒江月雪']
+       ['初雪纷飞','松针挂雪','瓦上积白','山石覆雪','寒江暮雪']
      ];
      const part=this.p<.15?0:this.p<.36?1:this.p<.63?2:this.p<1?3:4;
      if(part===1&&this.target===0&&this.startSnow<.01)return '草木回青';
@@ -96,19 +96,19 @@ Pond.Climate=(()=>{
          const i=floor(r()**1.75*path.length);
          stop=path[i];
        }else{
-         stop=(x>.545&&x<.85?.68+.32*r():.866+.133*r());
+         stop=(x>.409?.854+.145*r():.905+.094*r());
          wet=true;
        }
      }else if(kind===2||kind===3){
-       if(r()<.84){
+       if(r()<.91){
          const which=r();
-         if(which<.55){x=.394+r()*.14;y=.31+r()*.26;}
-         else if(which<.76){x=.024+r()*.069;y=.167+r()*.165;}
-         else{x=.607+r()*.348;y=.55+r()*.094;}
+         if(which<.62){x=.26+r()*.064;y=.67+r()*.115;}
+         else if(which<.84){x=.097+r()*.045;y=.616+r()*.113;}
+         else{x=.01+r()*.057;y=.50+r()*.112;}
        }
-       stop=x>.55?.704+.284*r():.85+.137*r();wet=true;
+       stop=.897+.099*r();wet=true;
      }else if(kind===4){
-       x=.248+r()*.17;y=.48+r()*.012;stop=.655+r()*.032;
+       x=.142+r()*.118;y=.684+r()*.009;stop=.793+r()*.022;
      }
      if(stop<=y+.015)return;
      const velocity=kind===1?1.44+1.83*z:kind===4?.34+.45*z:kind===0?.09+.19*z:.064+.095*z;
@@ -126,10 +126,10 @@ Pond.Climate=(()=>{
        if(this.p===1)this.map.fill(0);
      }
      if(!amount){this.motes.length=this.strikes.length=0;this.initial=false;return;}
-     const rates=[this.falling*206,this.rain*515,this.petals*9.8,this.leaves*7.4,this.thaw*11];
+     const rates=[this.falling*186,this.rain*443,this.petals*4.7,this.leaves*3.5,this.thaw*8];
      for(let i=0;i<5;i++){
        this.rates[i]+=rates[i]*amount*dt;
-       if(this.initial)this.rates[i]+=amount*[180*this.falling/.19,0,36*this.petals,28*this.leaves,0][i];
+       if(this.initial)this.rates[i]+=amount*[160*this.falling/.19,0,15*this.petals,11*this.leaves,0][i];
        while(this.rates[i]>=1){this.rates[i]--;if(this.motes.length<1550)this.launch(i,this.initial);}
      }
      this.initial=false;
@@ -148,7 +148,7 @@ Pond.Climate=(()=>{
          if(!a.wet)a.x=mix(a.x,a.anchor??(a.anchor=a.px),1-Math.exp(-dt*.75/max(.022,d)));
        }else if(kind===1){a.x-=dt*.076;}
        else if(kind!==4){
-         a.x+=dt*(-.037-.041*this.wind+.026*sin(a.phase*2)+.011*sin(t*1.2));
+         a.x+=dt*(.024+.031*this.wind+.026*sin(a.phase*2)+.011*sin(t*1.2));
          a.y+=.018*dt*sin(a.phase*3.1);
        }
        a.spin+=dt*(1.5+z*2.8);

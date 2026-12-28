@@ -20,16 +20,12 @@
 .offers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .offer{display:block;text-align:left;overflow:hidden;background:#fffef7fa;box-shadow:0 1px 2px #28463a0d;border-radius:13px;border:1px solid #37584424;padding:5px 5px 11px}
 .offer:hover,.offer:focus-visible{background:#fffefb;border-color:#719680;box-shadow:0 5px 12px #1b463019}
-.poolArt{display:grid;place-items:center;position:relative;border-radius:9px;overflow:hidden;isolation:isolate;--sky:#eef1da;--deep:#accec0;
-  background:radial-gradient(ellipse at 45% 15%,#ffffffa1,transparent 70%),linear-gradient(155deg,var(--sky),var(--deep))}
-.water1{--sky:#e2f0ea;--deep:#a4c6cf}
-.water2{--sky:#faf0da;--deep:#d3c6a2}
-.water3{--sky:#e6ecec;--deep:#b5c5d7}
-.poolArt:before,.poolArt:after{content:"";position:absolute;z-index:-1;pointer-events:none}
-.poolArt:before{inset:0;background:linear-gradient(118deg,transparent 15%,#fffff83d 21%,transparent 26%,#ffffff24 27%,transparent 32%,#fffff82e 49%,transparent 53%,transparent 67%,#ffffff36 72%,transparent 78%),
- radial-gradient(circle at 14% 69%,transparent 2px,#fffffcc2 2.7px,transparent 3.4px),radial-gradient(circle at 88% 32%,transparent 3px,#fffff9dd 4px,transparent 4.6px),radial-gradient(circle at 84% 22%,#ffffffce 1.6px,transparent 2.5px)}
-.poolArt:after{width:86%;height:28%;bottom:-17%;left:-12%;border:1px solid #ffffff89;border-radius:50%;box-shadow:0 0 0 5px #fff2,62px -5px 0 1px #fff2}
-.poolArt img{position:absolute;display:block;object-fit:contain;width:93%;height:94%;pointer-events:none;filter:drop-shadow(0 6px 4px #16403424);transition:transform .39s}
+.poolArt{display:grid;place-items:center;position:relative;border-radius:9px;overflow:hidden;isolation:isolate;--glaze:#1a555538;--pool:68%;
+  background:linear-gradient(155deg,#ffffff08,var(--glaze)),url("assets/ink/summer.png") var(--pool) 90%/200% 340% no-repeat #84ab96}
+.water1{--pool:90%;--glaze:#1f53624d}
+.water2{--pool:42%;--glaze:#595c3638}
+.water3{--pool:57%;--glaze:#3c526450}
+.poolArt img{position:absolute;display:block;object-fit:contain;width:95%;height:95%;pointer-events:none;filter:drop-shadow(0 4px 3px #16403436);transition:transform .39s}
 .offer:hover img{transform:translate(2%,0) scale(1.055)}
 .offer .poolArt{height:clamp(87px,13vh,117px)}
 .rare{position:absolute;left:6px;top:6px;font:500 11px var(--sans);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px #12362910}

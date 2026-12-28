@@ -192,7 +192,7 @@ internal sealed class LotusWindow : Form
         Entry("整理 / 放开应用",()=>ActionOnView("grid"));
         Entry(bubblesOff?"显示应用气泡":"隐藏应用气泡",()=>ActionOnView("restore"));
         var seasons=new ToolStripMenuItem("切换四季");
-        foreach(var pair in new (string Label,int Id)[]{("桃溪初晴",0),("夏山听泉",1),("枫渡斜阳",2),("寒江月雪",3),("跟随月份",-1),("四季轮转",-2)})
+        foreach(var pair in new (string Label,int Id)[]{("桃溪初晴",0),("夏山听泉",1),("枫渡斜阳",2),("寒江暮雪",3),("跟随月份",-1),("四季轮转",-2)})
             seasons.DropDownItems.Add(pair.Label,null,(_,_)=>ActionOnView("season",pair.Id));
         menu.Items.Add(seasons);menu.Items.Add(new ToolStripSeparator());
         Entry("退出并还原桌面",()=>Close());

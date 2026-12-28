@@ -47,6 +47,34 @@ export async function exercise(state,menu,step,paint,which){
     document.body.append(sheet);await Promise.all(all('img').map(img=>img.decode()));return log;
   }
   assert(w.fish.map(f=>f.type.name).join(',')==='红白锦鲤,黄金锦鲤'&&w.fish.every(f=>f.growth===0),'two starter koi fry');
+  if(which==='veil'){
+    // Draw the real GPU skins on black to measure translucent fins, not just
+    // centre points. Stress the shallowest tank and largest adult setting.
+    const gl=renderer.gl,{width,height}=canvas,pixels=new Uint8Array(width*height*4);
+    prefs.water=.62;prefs.zoom=1.7;w.resize(w.width,w.height);
+    const poses=[[0,0,1.4],[.17,.90,3.2],[-.23,-.91,4.1],[Math.PI/2,0,.64],[0,0,6.2]];
+    for(const [yaw,pitch,phase] of poses){
+      for(const [i,f] of w.fish.entries()){
+        f.displayGrowth=1;f.z=.9;f.len=w.size(f);
+        f.yaw=i?Math.PI-yaw:yaw;f.pitch=pitch;f.phase=phase;
+        f.x=i?w.width:0;f.y=pitch>0?w.line:pitch<0?w.height:(w.line+w.height)/2;
+        w.constrain(f);
+      }
+      gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);
+      renderer.drawFish(w.fish,w.width,w.height,0,2,1,prefs.water,[.39,.6,.52],w.view);
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      let left=0,right=0,clipped=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i]+pixels[i+1]+pixels[i+2]<16)continue;
+        const x=(i/4)%width,y=Math.floor(i/4/width);
+        if(x===0||x===width-1||y===0||y>=Math.ceil(height*(1-prefs.water)))clipped++;
+        if(x<width*.5)left++;else right++;
+      }
+      assert(left>100&&right>100,'both koi visible at phase '+phase);
+      assert(!clipped,'all rays inside water at phase '+phase+' ('+clipped+' clipped pixels)');
+    }
+    paint(.03);return log;
+  }
   const key='lotus:check:'+Date.now();
   const archive=new Pond.Archive(()=>localStorage,key);
   const restore=()=>new Pond.Archive(()=>localStorage,key).load(w.now);
@@ -60,6 +88,8 @@ export async function exercise(state,menu,step,paint,which){
     w.dirty=()=>archive.write(prefs);
     assert(all('#dock button').map(b=>b.dataset.act).join(',')==='grid,toggle','only grid and settings in dock');
     tap(w.width*.335,w.line*.51);
+    assert(!menu.opened,'old roof position is now open sky');
+    tap(w.width*w.view.screenX(336/1672),w.line*w.view.screenY(393/539));
     assert(menu.opened&&all('.offer').length===12,'house opens butterflyfish');
     for(const [i,group] of Pond.categories.entries()){
       click('filterFish@'+i);

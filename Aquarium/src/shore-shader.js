@@ -1,6 +1,6 @@
 'use strict';
-// The shore is authored as a 3:1 handscroll. Offscreen textures have row 0
-// at the painted top, so site coordinates agree with the particle simulator.
+// Registered full-frame paintings. Only the shore contains snow shelves.
+// All material labels are evaluated in the source painting, before projection.
 Pond.siteVertex=`#version 300 es
 precision highp float;
 out vec2 pt;
@@ -18,99 +18,59 @@ uniform sampler2D autumnInk;
 uniform sampler2D randomTex;
 out vec4 site;
 float lum(vec3 c){return dot(c,vec3(.22,.67,.11));}
-float inside(vec2 p,vec4 box){
-  return step(box.x,p.x)*step(box.y,p.y)*step(p.x,box.z)*step(p.y,box.w);
-}
-float powder(vec2 p){
-  vec3 c=textureLod(frost,p,0.).rgb;
-  return smoothstep(.689,.819,lum(c))*smoothstep(.872,.981,c.b)*smoothstep(-.022,.036,c.b-c.r+.035);
-}
 float hash(vec2 p){return texture(randomTex,p/256.).r;}
-float crown(vec2 center,vec2 size){
-  return 1.-smoothstep(.72,1.19,length((pt-center)/size));
+float crown(vec2 a,vec2 b){
+  return 1.-smoothstep(.76,1.09,length((pt*vec2(textureSize(garden,0))-a)/b));
 }
-float redLeaf(vec3 c){return smoothstep(.122,.295,c.r-max(c.g,c.b)*.99);}
-float freshLeaf(vec3 c){return smoothstep(.028,.126,min(c.g-c.b,c.g-c.r*.846));}
+float snow(vec3 c){
+  return smoothstep(.65,.807,lum(c))*smoothstep(.799,.909,c.b)*smoothstep(-.013,.023,c.b-c.r);
+}
+float redLeaf(vec3 c){return smoothstep(.138,.277,c.r-max(c.g,c.b));}
 void main(){
-  vec2 p=pt;
-  float x=p.x,y=p.y;
   vec2 ix=1./vec2(textureSize(frost,0));
-  vec3 ice=texture(frost,p).rgb, dry=texture(garden,p).rgb;
-  // Material indices: 0 air and mountains, 1 lake, 2 roof, 3 conifer,
-  // 4 foreground rock, 5 timber, 6 deciduous canopy, 7 lotus, 8 far bank, 9 cascade.
-  int m=0;
-  bool lake=(y>.669&&x>.546)||(y>.842&&x<.35)||(x>.35&&x<.45&&y>.864)
-    ||(x>=.45&&x<=.55&&y>.818-(x-.45)*.34);
-  if(lake)m=1;
-  if(inside(p,vec4(.511,.522,1.,.67))>.5)m=8;
-  if((x<.17&&y>.780)||(x>.807&&y>.721))m=7;
-  if(m==0&&x<.538&&y>max(.34,min(.679,.31+(x-.2)*1.23)))m=4;
-  if(x<.195&&y>.13&&m==0&&lum(dry)<.70)m=4;
-  if((x<.368&&y<.477&&y>.013)||(x>.767&&y<.343)){
-    float same=smoothstep(.62,.84,lum(dry))*smoothstep(.1,.7,abs(ice.r-ice.b)*2.);
-    if(lum(dry)<.725||lum(ice)<.365||powder(p)>.56||same<.21)m=3;
-    if(x<.165&&y>.348)m=4;
-  }
-  if(inside(p,vec4(.261,.466,.405,.657))>.5)m=5;
-  float roofLine=.377+max(0.,abs(x-.326)-.036)*1.32;
-  roofLine=min(roofLine,.448);
-  if(inside(p,vec4(.235,.34,.427,.505))>.5&&y>roofLine-.027)m=2;
-  bool tree=(x>.373&&x<.55&&y>.296&&y<.65&&(x>.423||y<.43||y>.50&&x>.397))
-   ||(x<.100&&y>.14&&y<.384)||(x>.196&&x<.265&&y>.47&&y<.61)
-   ||(x<.052&&y>.459&&y<.61);
-  if(tree)m=6;
-  if(inside(p,vec4(.163,.467,.192,.644))>.5||inside(p,vec4(.208,.676,.254,.831))>.5)m=9;
-  if(inside(p,vec4(.247,.596,.296,.676))>.5)m=6;
-  // The blue-white ink of winter marks regions which can actually hold snow.
-  // Shaded vertical rock, exposed timber, sky and open water never fill.
-  float cap=0.;
-  if(m>=2&&m!=9){
-    cap=powder(p);
-    if(m==8&&y<.624)cap*=smoothstep(.755,.93,lum(ice));
-    if(m==5)cap*=smoothstep(.622,.647,y);
-    if(m==6)cap*=smoothstep(.815,.937,lum(ice));
-    if(m==3)cap*=smoothstep(.716,.875,lum(ice));
-  }
-  // Thin tips catch first, deep banks after. A vertical distance to the
-  // nearest exposed lip determines the build-up direction within a cap.
-  float depth=0.;
-  if(cap>.005) {
-    float open=1.;
-    for(int i=1;i<=9;i++){
-      float a=float(i);
-      open*=smoothstep(.20,.9,powder(p-vec2(.0,ix.y*a*(.60+a*.29))));
-      depth+=open/9.;
+  vec2 px=pt/ix;
+  float x=px.x,y=px.y;
+  // Nothing can accumulate on the empty lake or in the mist.
+  if(x>695.||y<98.||y>530.){site=vec4(0.,1.,0.,.5);return;}
+  vec3 ice=textureLod(frost,pt,0.).rgb, dry=textureLod(garden,pt,0.).rgb;
+  bool roof=x>222.&&x<451.&&y>301.&&y<373.;
+  bool pine=x<578.&&y<318.&&!roof;
+  bool stone=(y>=320.&&y<480.&&x<669.&&!(x>249.&&x<429.&&y<426.))||x<78.&&y>314.&&y<475.;
+  bool stream=x>274.&&x<325.&&y>451.;
+  // Compare with exposed material in summer. Bright blue-white sky is close
+  // to the colour of snow but never grows a cap or attracts a flake.
+  float cap=0.,depth=0.;
+  if((roof||pine||stone)&&!stream){
+    float exposed=1.-smoothstep(.66,.86,lum(dry));
+    float lip=smoothstep(.904,.954,ice.r)*(1.-smoothstep(.047,.075,ice.b-ice.r));
+    cap=snow(ice)*max(exposed,lip);
+    if(cap>.005) {
+      float open=1.;
+      for(int i=1;i<=8;i++){
+        float a=float(i);
+        vec3 up=textureLod(frost,pt-vec2(0.,ix.y*a*(.66+a*.27)),0.).rgb;
+        open*=smoothstep(.22,.92,snow(up)*smoothstep(.806,.926,up.r));
+        depth+=open/8.;
+      }
     }
   }
-  float n=.47*hash(p*vec2(67.,32.))+.30*hash(p*vec2(179.,69.))+.17*hash(p*vec2(413.,144.))+.06*hash(p/ix);
-  float slope=smoothstep(.368,.483,y);
-  float load=m==2?.015+.36*slope:m==3?.018:m==4?.154:m==7?.318:m==8?.133:.090;
-  float need=clamp(load+.32*n+.295*depth+.068*(1.-cap)+.079*(1.-smoothstep(.58,.96,lum(ice)))-.072,.026,.909);
-  // Bud clusters and turning leaves have coherent growth centres. Large and
-  // small scales vary separately so a whole tree never changes at once.
-  vec2 cell=p/ix/vec2(17.,14.);
+  float n=.43*hash(px/17.)+.30*hash(px/9.)+.21*hash(px/4.)+.06*hash(px);
+  float load=roof?.079+.235*smoothstep(309.,364.,y):pine?.018:.183;
+  float need=clamp(load+.34*n+.202*depth+.073*(1.-cap)+.069*(1.-smoothstep(.59,.96,lum(ice)))-.064,.028,.901);
+  // Pink blossoms, red maple leaves and the lotus emerge in small clusters.
+  vec2 cell=px/vec2(11.,10.);
   float bud=1.;
-  // Continuous distance field, with independently placed blossom centres.
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
     vec2 tile=floor(cell)+vec2(i,j);
     vec2 seed=tile+.13+.74*texture(randomTex,(tile+.5)/256.).rg;
     bud=min(bud,distance(cell,seed));
   }
-  float rank=clamp(n*.51+bud*.40+hash(p*vec2(39.,12.))*.12,.0,1.);
-  vec3 pink=texture(springInk,p).rgb,red=texture(autumnInk,p).rgb;
-  // Hue isolates buds/leaves from the gaps between them. Nearby sky stays
-  // on the same uninterrupted illumination field on both sides of a branch.
-  float nearTree=max(crown(vec2(.447,.457),vec2(.094,.187)),
-                     crown(vec2(.058,.249),vec2(.062,.135)));
-  nearTree=max(nearTree,crown(vec2(.237,.527),vec2(.049,.089)));
-  nearTree=max(nearTree,crown(vec2(.022,.55),vec2(.042,.095)));
-  nearTree=max(nearTree,crown(vec2(.273,.635),vec2(.043,.068)));
-  float bank=smoothstep(.503,.632,p.x)*smoothstep(.505,.602,p.y)*(1.-smoothstep(.635,.672,p.y));
-  float nearWater=max(crown(vec2(.037,.96),vec2(.149,.22)),crown(vec2(.97,.948),vec2(.177,.22)));
-  float canopy=max(nearTree,bank);
-  float plants=max(redLeaf(pink),max(redLeaf(red),freshLeaf(dry)));
-  float buds=canopy*plants;
-  float lotus=nearWater*max(max(redLeaf(dry),freshLeaf(pink)),max(freshLeaf(dry),redLeaf(red)));
+  float rank=clamp(n*.51+bud*.40+hash(px/32.)*.12,.0,1.);
+  vec3 pink=textureLod(springInk,pt,0.).rgb,red=textureLod(autumnInk,pt,0.).rgb;
+  float grove=max(crown(vec2(485.,391.),vec2(83.,63.)),crown(vec2(194.,370.),vec2(70.,56.)));
+  grove=max(grove,crown(vec2(57.,309.),vec2(75.,60.)));
+  float buds=grove*max(redLeaf(pink),redLeaf(red));
+  float lotus=crown(vec2(116.,490.),vec2(149.,52.))*max(redLeaf(dry),redLeaf(red));
   site=vec4(cap,need,max(buds,lotus),rank);
 }`;
 Pond.growingSeason=`#version 300 es
@@ -129,10 +89,10 @@ float sat(float x){return clamp(x,0.,1.);}
 float soft(float a,float width,float v){return smoothstep(a-width,a+width,v);}
 float noise(vec2 p){return texture(randomTex,p/256.).g;}
 void main(){
-  vec2 p=pt;
-  vec4 land=texture(sites,p);
-  vec3 old=texture(fromScene,p).rgb;
-  vec3 next=texture(toScene,p).rgb;
+  vec2 p=pt*vec2(1.,${Pond.painting.height/Pond.painting.line});
+  vec4 land=texture(sites,pt);
+  vec3 old=texture(fromScene,pt).rgb;
+  vec3 next=texture(toScene,pt).rgb;
   int target=int(path.w+.5);
   float t=path.x;
   if(t<=0.){ink=vec4(old,1.);return;}
@@ -149,16 +109,16 @@ void main(){
   // Weather drives one continuous field of light over the whole shore.
   // Semantic masks only affect pigment on the actual leaves and snow caps.
   float rank=land.a;
-  float depth=smoothstep(.14,.64,p.y+.091*(.5-n))*(1.-smoothstep(.35,.63,p.x));
-  float water=smoothstep(.632,.73,p.y+.033*(.5-f))*smoothstep(.46,.58,p.x)
-        +(1.-smoothstep(.46,.58,p.x))*smoothstep(.765,.888,p.y+.025*(.5-f));
+  float depth=smoothstep(.20,.66,p.y+.091*(.5-n))*(1.-smoothstep(.24,.43,p.x));
+  float bank=mix(.89,.844,smoothstep(.31,.44,p.x));
+  float water=smoothstep(bank-.019,bank+.018,p.y+.021*(.5-f));
   float clock=mix(mix(dawn,shade,depth),lake,water);
   vec3 pigment=mix(old,next,clock);
   if(land.b>.001){
-    float branch=sat(distance((p-vec2(.418,.607))*vec2(2.1,1.),vec2(0.))*2.10);
+    float branch=sat(distance((p-vec2(.227,.81))*vec2(2.1,1.),vec2(0.))*2.10);
     float order=.61*rank+.24*branch+.15*n;
     float when=snowing?.058+.45*order:target==0?.24+.59*order:target==1?.12+.46*order:.08+.675*(.47+order-.58*branch);
-    if(p.y>.72)when=(snowing?.205:target==1?.46:.315)+.266*rank+.149*(1.-smoothstep(.75,1.,p.y));
+    if(p.y>.821)when=(snowing?.205:target==1?.46:.315)+.266*rank+.149*(1.-smoothstep(.75,1.,p.y));
     when=clamp(when,.093,.92);
     float grow=soft(when,.033+.024*n,t);
     // A bare twig still takes on the light of the sky behind it. The pigment

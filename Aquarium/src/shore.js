@@ -5,8 +5,8 @@ Pond.Shore=(()=>{
      this.gl=gl;this.tex=tex;this.noise=noise;
      this.mapProgram=link(gl,Pond.siteVertex,Pond.siteShader);
      this.changeProgram=link(gl,Pond.siteVertex,Pond.growingSeason);
-     this.fbo=gl.createFramebuffer();this.images=new Map();
-     this.serial=-1;this.tall=undefined;this.ready=false;this.time=0;this.lastP=0;
+     this.fbo=gl.createFramebuffer();
+     this.serial=-1;this.ready=false;this.time=0;
    }
    buffer(w,h,mono=false){
      const gl=this.gl,t=gl.createTexture();
@@ -17,21 +17,22 @@ Pond.Shore=(()=>{
      return t;
    }
    async load(k){
-     if(!this.images.has(k)){
-       this.images.set(k,(async()=>{
-         let img=new Image();
-         img.src=window.embeddedScenes?.[k]||'assets/'+k+'.png';
-         await img.decode();
-         return {tex:this.tex(this.gl,img),w:img.naturalWidth,h:img.naturalHeight};
-       })());
+     const img=new Image();
+     img.src=window.embeddedScenes?.[k]||Pond.painting.src(k);
+     await img.decode();
+     if(img.naturalWidth!==Pond.painting.width||img.naturalHeight!==Pond.painting.height){
+       throw Error('四季原画尺寸不匹配 · '+k);
      }
-     return this.images.get(k);
+     return this.tex(this.gl,img);
    }
    pass(program,output,inputs){
      const g=this.gl;
      g.bindFramebuffer(g.FRAMEBUFFER,this.fbo);
      g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,output,0);
      g.viewport(0,0,this.w,this.h);
+     // Retain a thin overlap on either side of the painted wave. The deep
+     // basin always comes from the same stone and sand beneath all four skies.
+     g.enable(g.SCISSOR_TEST);g.scissor(0,0,this.w,Pond.painting.line+23);
      g.disable(g.DEPTH_TEST);g.disable(g.BLEND);
      g.bindVertexArray(null);g.useProgram(program.p);
      let i=0;
@@ -40,28 +41,25 @@ Pond.Shore=(()=>{
        g.uniform1i(program[name],i++);
      }
      g.drawArrays(g.TRIANGLES,0,3);
+     g.disable(g.SCISSOR_TEST);
    }
-   async init(climate,tall){
-     if(this.ready&&tall===this.tall)return;
-     const marker=(this.ticket||0)+1;this.ticket=marker;
+   init(climate){
+     return this.loading??=this.prepare(climate);
+   }
+   async prepare(climate){
      const g=this.gl;
-     const list=await Promise.all([...Pond.seasons.map(s=>this.load('shore-'+s)),
-        ...Pond.seasons.map(s=>this.load(s+(tall?'-tall':'')))]);
-     if(marker!==this.ticket)return;
-     if(!this.ready){
-       const {w,h}=list[1];this.w=w;this.h=h;
-       this.plates=list.slice(0,4).map(a=>a.tex);
-       this.sites=this.buffer(w,h);
-       this.working=this.buffer(w,h);this.spare=this.buffer(w,h);
-       this.impact=this.buffer(climate.mapWidth,climate.mapHeight,true);
-       this.pass(this.mapProgram,this.sites,{frost:this.plates[3],garden:this.plates[1],springInk:this.plates[0],autumnInk:this.plates[2],randomTex:this.noise});
-       const raw=new Uint8Array(w*h*4);
-       g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,raw);g.bindFramebuffer(g.FRAMEBUFFER,null);
-       climate.connectSites(raw,w,h);
-       this.surface=this.plates[climate.target];this.serial=climate.serial;
-       this.ready=true;
-     }
-     this.tall=tall;this.submerged=list.slice(4).map(a=>a.tex);
+     this.plates=await Promise.all(Pond.seasons.map(s=>this.load(s)));
+     const {width:w,height:h,line}=Pond.painting;this.w=w;this.h=h;
+     this.pool=this.plates[1];
+     this.sites=this.buffer(w,h);
+     this.working=this.buffer(w,h);this.spare=this.buffer(w,h);
+     this.impact=this.buffer(climate.mapWidth,climate.mapHeight,true);
+     this.pass(this.mapProgram,this.sites,{frost:this.plates[3],garden:this.pool,springInk:this.plates[0],autumnInk:this.plates[2],randomTex:this.noise});
+     const raw=new Uint8Array(w*line*4);
+     g.readPixels(0,0,w,line,g.RGBA,g.UNSIGNED_BYTE,raw);g.bindFramebuffer(g.FRAMEBUFFER,null);
+     climate.connectSites(raw,w,line);
+     this.surface=this.plates[climate.target];this.serial=climate.serial;
+     this.ready=true;
    }
    update(climate){
      const g=this.gl;

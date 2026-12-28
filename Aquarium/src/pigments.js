@@ -2,17 +2,19 @@
 // Species markings in body coordinates. A seed perturbs their spacing, pigment,
 // edge, and tone without moving features such as the eye bar off the face.
 Pond.ornamentalPigment=`
-const vec3 pearl=vec3(.994,.985,.91), night=vec3(.038,.056,.112), lemon=vec3(1.,.831,.061);
-const vec3 flame=vec3(1.,.391,.035), teal=vec3(.05,.862,.834), lapis=vec3(.047,.266,.823);
+const vec3 pearl=vec3(.994,.977,.878), night=vec3(.097,.152,.177), lemon=vec3(1.,.782,.135);
+const vec3 flame=vec3(.945,.348,.076), teal=vec3(.113,.737,.681), lapis=vec3(.091,.326,.612);
 float band(float x,float middle,float width){
-  return 1.-smoothstep(width-.005,width+.005,abs(x-middle));
+  return 1.-smoothstep(width-.010,width+.010,abs(x-middle));
 }
 float repeatBand(float x,float width){
   return 1.-smoothstep(width-.051,width+.051,abs(fract(x+.5)-.5));
 }
 float flecks(vec2 p,float r){
+  p+=vec2(.12,.15)*(noise(p*.42)-.5);
   p.x+=.5*mod(floor(p.y),2.);
-  return 1.-smoothstep(r-.055,r+.055,length(fract(p)-.5));
+  float w=r*(.88+.22*hash(floor(p)));
+  return 1.-smoothstep(w-.093,w+.093,length(fract(p)-.5));
 }
 vec3 eyespot(vec3 c,vec2 p,vec2 a,vec2 radii){
   float d=length((p-a)/radii);
@@ -81,7 +83,7 @@ vec3 butterfly(int k,vec2 p,float seed){
     c=mix(c,night,1.-smoothstep(.835,.88,length(q)));
     c=mix(c,flame,smoothstep(.846,.91,x+.046*y));
   }else if(k==20){
-    c=mix(vec3(.24,.339,.428),vec3(.827,.88,.917),flecks(vec2(x*18.,y*6.+seed),.443));
+    c=mix(vec3(.267,.393,.458),vec3(.798,.864,.874),flecks(vec2(x*20.,y*6.+seed+.77*x),.423));
     c=mix(c,flame,smoothstep(.722,.75,x+.12*y*y+bend*y));
     c=mix(pearl,c,edge);c=eyespot(c,p,vec2(.368,.891),vec2(.118,.355));
     c=mix(c,pearl,band(stripe,.19,.053));c=mix(c,night,m);
