@@ -34,7 +34,9 @@
    const persist=data=>isolated||archive.write(data);
    function save(){
      clearTimeout(saveTimer);saveTimer=0;
-     if(!persist(prefs))toast('本次调整未能保存，仅在当前窗口生效。');
+     const ok=persist(prefs);
+     if(!ok)toast('本次调整未能保存，仅在当前窗口生效。');
+     return ok;
    }
    function dirty(){if(!isolated&&!saveTimer)saveTimer=setTimeout(save,300);}
    window.addEventListener('pagehide',save);
@@ -58,6 +60,7 @@
    let nativeH=0,bottom=0;
    const state={prefs,climate,world,canvas,renderer,effects,bubbles,host,engine,toast,send,dirty,save,proof,
      startup:{enabled:false,available:false,hint:'正在读取 Windows 启动项…'},
+     updates:{version:'',status:'正在读取版本…',action:'wait',automatic:false,packaged:false,percent:-1},
      get season(){return season;},get desktop(){return desktop;},get portrait(){return shape;},
      choose,arrange,size,highlight,setMode,reveal};
    function reveal(){send('preview');}
@@ -143,6 +146,8 @@
          menu?.syncStartup();
          if(data.message)toast(String(data.message));
          break;
+       case 'updates':
+         state.updates=data;menu?.syncUpdates();break;
        case 'note':toast(String(data.text));break;
        case 'action':
          if(data.what==='grid')arrange(!bubbles.sheet);
@@ -237,6 +242,10 @@
    await size();
    if(!proof||query.has('test')||query.has('panel')||query.has('clock')||query.has('dock'))menu=new Pond.Controls(state);
    if(!proof){
+     if(host&&!isolated)window.pondPrepareUpdate=()=>{
+       if(press||bubbles.drag||menu.fish.greet||world.food.length||menu.opened&&menu.tab!=='settings')return 'busy';
+       return save()?'ready':'failed';
+     };
      // Wallpaper Engine properties may arrive before this page finishes decoding.
      window.wallpaperPropertyListener={
        applyUserProperties(p){

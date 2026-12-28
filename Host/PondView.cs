@@ -68,6 +68,12 @@ internal sealed class PondView : WebView2
         if(IsDisposed||CoreWebView2 is null||!Trusted(CoreWebView2.Source))return;
         CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(data));
     }
+    public async Task<string> PrepareUpdate()
+    {
+        if(IsDisposed||CoreWebView2 is null||!Trusted(CoreWebView2.Source))return "failed";
+        var result=await CoreWebView2.ExecuteScriptAsync("window.pondPrepareUpdate()").WaitAsync(TimeSpan.FromSeconds(5));
+        return JsonSerializer.Deserialize<string>(result)??"failed";
+    }
     public async Task SaveFrame(Stream output)
     {
         await CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, output);

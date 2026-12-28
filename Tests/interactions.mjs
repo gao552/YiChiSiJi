@@ -213,6 +213,26 @@ export async function exercise(state,menu,step,paint,which){
     assert(login.checked&&!('loginStartup' in prefs),'synthetic clicks cannot change startup or fish saves');
     state.startup={enabled:false,available:false,hint:'已关闭'};menu.syncStartup();
     assert(!login.checked&&login.disabled,'unavailable setting cannot be toggled');
+    const auto=$('#autoUpdate'),update=el('update');
+    assert(auto.disabled&&update.disabled,'no updater action without a native host state');
+    state.startup={enabled:false,available:true,hint:'登录 Windows 后自动在主屏显示鱼池，仅对当前账户生效。'};
+    menu.syncStartup();
+    state.updates={version:'1.3.1-preview.2',packaged:true,automatic:false,action:'check',percent:-1,status:'从 GitHub 检查正式版。'};
+    menu.syncUpdates();fits('update settings');
+    assert(!auto.checked&&!auto.disabled&&!update.disabled&&update.textContent==='检查更新'&&$('#buildVersion').textContent==='v1.3.1-preview.2','manual check is available by default');
+    auto.click();update.click();
+    assert(!auto.checked&&!update.disabled&&!('automatic' in prefs),'synthetic click cannot start an update or opt in');
+    Object.assign(state.updates,{action:'install',status:'发现 v1.3.1 · 62.5 MB，安装后会重启鱼池。'});menu.syncUpdates();
+    assert(update.textContent==='下载并重启'&&$('#updateProgress').hidden,'checking and installing are separate choices');
+    Object.assign(state.updates,{automatic:true,action:'cancel',percent:48,status:'正在下载 v1.3.1 · 48%'});menu.syncUpdates();
+    assert(auto.checked&&update.textContent==='取消'&&!$('#updateProgress').hidden&&$('#updateProgress').value===48,'download progress and cancellation');
+    if(which==='updates'){
+      $('#body').scrollTop=0;$('#message').hidden=true;paint(.03);return log;
+    }
+    Object.assign(state.updates,{action:'wait',percent:-1,status:'正在校验并安装，鱼池即将重启…'});menu.syncUpdates();
+    assert(update.disabled&&auto.disabled&&$('#updateProgress').hidden,'no duplicate actions while installing');
+    Object.assign(state.updates,{action:'check',automatic:false,status:'没有可用更新。最新正式版为 v1.3.0。'});menu.syncUpdates();
+    assert(!update.disabled&&update.textContent==='检查更新'&&$('#updateStatus').textContent.includes('v1.3.0'),'native result restored after checking');
     click('close');
     let opened=0;bubbles.open=()=>opened++;
     bubbles.set([{id:'only',title:'Demo App',icon:''}]);

@@ -10,6 +10,7 @@ internal sealed class LotusWindow : Form
     readonly PondView view=new();
     readonly DesktopApps catalogue=new();
     readonly LoginStartup startup=new();
+    readonly AppUpdates? updates;
     readonly NotifyIcon tray;
     readonly Timer pulse=new(){Interval=820};
     readonly List<FileSystemWatcher> watchers=[];
@@ -36,6 +37,8 @@ internal sealed class LotusWindow : Form
             Outcome=2;
         }
         direct=probe==null&&!args.Contains("--window");
+        if(probe==null)updates=new AppUpdates(view.Send,view.PrepareUpdate,
+            ()=>layer==null?-1:Math.Max(0,Array.FindIndex(Screen.AllScreens,s=>s.DeviceName==screenId)),Close);
         atLogin=direct&&args.Contains(LoginStartup.Switch);
         requestedScreen=direct&&args.Length>1&&int.TryParse(args[1],out var index)?index:-1;
         Text="一池四时  ·  桌面观鱼";
@@ -155,7 +158,7 @@ internal sealed class LotusWindow : Form
             switch(StringField("kind")){
                 case "ready":
                     bubblesOff=StringField("mode")=="off"; ready=true;
-                    if(probe==null)SendStartup();
+                    if(probe==null){SendStartup();updates?.Publish();}
                     if(layer!=null) layer.SendLayout();
                     PublishApps();BuildTray();break;
                 case "error":Warn(StringField("error")??"渲染出错",true);break;
@@ -164,6 +167,15 @@ internal sealed class LotusWindow : Form
                     BuildTray();break;
                 case "metric":if(probe!=null)Report(m);break;
                 case "getStartup" when probe==null:SendStartup();break;
+                case "update" when updates!=null:
+                    if(Native.RecentUserInput())updates.Command(StringField("action"));
+                    else updates.Publish();
+                    break;
+                case "setAutoUpdate" when updates!=null:
+                    if(Native.RecentUserInput()&&m.TryGetProperty("enabled",out var auto)&&
+                       auto.ValueKind is JsonValueKind.True or JsonValueKind.False)updates.SetAuto(auto.GetBoolean());
+                    else updates.Publish();
+                    break;
                 case "setStartup" when probe==null:
                     if(Native.RecentUserInput()&&m.TryGetProperty("enabled",out var state)&&
                        state.ValueKind is JsonValueKind.True or JsonValueKind.False)SendStartup(state.GetBoolean());
@@ -284,6 +296,7 @@ internal sealed class LotusWindow : Form
                 return;
             }
             if(!ready||applying)return;
+            if(loaded&&!atLogin)updates?.Tick();
             ++beat;
             if(layer!=null&&beat%2==0){
                 layer.VerifyOrder();
@@ -297,7 +310,9 @@ internal sealed class LotusWindow : Form
     }
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        if(updates?.Installing==true&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}
         exiting=true;pulse.Stop();
+        updates?.Dispose();
         SystemEvents.DisplaySettingsChanged-=DisplayChanged;
         foreach(var watch in watchers)watch.Dispose();
         tray.Visible=false;

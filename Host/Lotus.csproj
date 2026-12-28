@@ -13,11 +13,15 @@
     <ApplicationIcon Condition="Exists('lotus.ico')">lotus.ico</ApplicationIcon>
     <Product>一池四时</Product>
     <Description>一池四时 · 桌面观鱼</Description>
-    <Version>1.3.1-preview.1</Version>
+    <Version>1.3.1-preview.2</Version>
     <DebugType>embedded</DebugType>
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(UpdateChecks)'=='true'">
+    <StartupObject>Lotus.UpdateSimulation</StartupObject>
+  </PropertyGroup>
   <ItemGroup>
+    <Compile Condition="'$(UpdateChecks)'=='true'" Include="..\Tests\UpdateSimulation.cs" />
     <InternalsVisibleTo Include="LotusChecks" />
     <EmbeddedResource Condition="'$(FishChecks)' == 'true'" Include="..\Tests\interactions.mjs" LogicalName="Aqua/src/interactions.js" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />

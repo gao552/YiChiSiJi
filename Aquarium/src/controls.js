@@ -52,6 +52,12 @@ Pond.Controls=(()=>{
      this.fish=new Pond.FishPanel(this,{esc,ico,button});
      ui.addEventListener('click',e=>{
        let b=e.target.closest('button[data-act]');if(!b||b.disabled)return;
+       if(b.dataset.act==='update'){
+         if(e.isTrusted&&s.host&&!s.proof){
+           b.disabled=true;s.send('update',{action:s.updates.action});
+         }
+         return;
+       }
        this.action(b.dataset.act);if(b.isConnected)b.blur();
      });
      // A child of the Explorer desktop is shown without activation. Request
@@ -65,6 +71,10 @@ Pond.Controls=(()=>{
        if(e.target.id==='loginStartup'){
          if(!s.host||s.proof||!s.startup.available||!e.isTrusted){this.syncStartup();return;}
          e.target.disabled=true;s.send('setStartup',{enabled:e.target.checked});
+       }
+       if(e.target.id==='autoUpdate'){
+         if(!s.host||s.proof||!s.updates.packaged||!e.isTrusted){this.syncUpdates();return;}
+         e.target.disabled=true;s.send('setAutoUpdate',{enabled:e.target.checked});
        }
      });
      this.body.addEventListener('keydown',e=>{
@@ -123,6 +133,7 @@ Pond.Controls=(()=>{
      this.body.innerHTML=this.content();
      $('#foot').innerHTML=this.tab==='fish'?this.fish.footer():this.tab==='apps'?'':
        deskButton+button('close','完成','check','primary');
+     if(this.tab==='settings')this.syncUpdates();
      this.body.scrollTop=scroll;this.clock();
    }
    phase(){
@@ -158,6 +169,18 @@ Pond.Controls=(()=>{
      input.checked=enabled;input.disabled=!available;
      $('#startupHint').textContent=hint;
    }
+   syncUpdates(){
+     const input=$('#autoUpdate');
+     if(!input)return;
+     const {version,automatic,packaged,status,action,percent}=this.s.updates;
+     const btn=$('[data-act="update"]'),meter=$('#updateProgress');
+     input.checked=automatic;input.disabled=!packaged||action==='wait';
+     $('#buildVersion').textContent=version?'v'+version:'';
+     $('#updateStatus').textContent=status;
+     meter.hidden=!(percent>=0);meter.value=percent;
+     const label={check:'检查更新',install:'下载并重启',cancel:'取消',wait:'请稍候'}[action]||'检查更新';
+     btn.textContent=label;btn.title=label;btn.setAttribute('aria-label',label);btn.disabled=action==='wait';
+   }
    content(){
      const {prefs:p,bubbles,host,desktop}=this.s;
      if(this.tab==='fish')return this.fish.content();
@@ -183,7 +206,12 @@ Pond.Controls=(()=>{
        '<label class="switch"><span>开机自启</span><input id="loginStartup" type="checkbox" aria-describedby="startupHint"'+
        (login.enabled?' checked':'')+(login.available?'':' disabled')+'><i></i></label>'+
        '<p id="startupHint" class="note" aria-live="polite">'+esc(login.hint)+'</p>':'';
-     return startup+section('水中动静')+this.slider('zoom','鱼体大小',55,170)+this.slider('speed','游动速度',25,200)+
+     const updates=host?section('版本更新','<small id="buildVersion"></small>')+
+       '<div class="updateRow"><p id="updateStatus" class="note" role="status"></p>'+button('update','检查更新','','lineBtn')+'</div>'+
+       '<progress id="updateProgress" aria-label="下载进度" max="100" hidden></progress>'+
+       '<label class="switch"><span>自动更新</span><input id="autoUpdate" type="checkbox" aria-describedby="updateHint"><i></i></label>'+
+       '<p class="note" id="updateHint">开启后在启动时及每 24 小时检查 GitHub 正式版。有新版时自动下载，保存鱼池后重启程序。</p>':'';
+     return startup+updates+section('水中动静')+this.slider('zoom','鱼体大小',55,170)+this.slider('speed','游动速度',25,200)+
        this.check('fishNames','显示鱼名')+this.check('feedOnClick','双击水下投食')+
        section('画面')+choice('frames',[[24,'24 帧'],[30,'30 帧'],[45,'45 帧'],[60,'60 帧']],p.frames)+
        this.slider('quality','渲染精度',55,150)+

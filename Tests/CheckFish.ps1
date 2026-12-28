@@ -13,6 +13,8 @@ try {
         @('appetite',1920,1080),
         @('appetite',1366,768),
         @('appetite',600,960),
+        @('updates',1366,768),
+        @('updates',600,960),
         @('journey',1920,1080),
         @('journey',1366,768),
         @('journey',600,960),

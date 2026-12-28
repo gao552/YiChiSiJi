@@ -8,6 +8,10 @@ internal static class Program
     public static int Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if(args.FirstOrDefault()==UpdateInstaller.Switch){
+            if(!UpdateInstaller.Resume(args,out var restart))return 1;
+            args=restart;
+        }
         if (args.Length==2 && args[0]=="--check") return Check(args[1]);
         if (args.Length>=5 && args[0]=="--render") return RenderTest.Run(args);
         if(args.Length>1&&args[0]=="--probe"){

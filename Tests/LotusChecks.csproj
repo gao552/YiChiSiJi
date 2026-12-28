@@ -9,6 +9,7 @@
     <AssemblyName>LotusChecks</AssemblyName>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="..\Host\Lotus.csproj" /></ItemGroup>
+  <ItemGroup><Compile Remove="UpdateSimulation.cs" /></ItemGroup>
   <Target Name="OnlyWinForms" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
