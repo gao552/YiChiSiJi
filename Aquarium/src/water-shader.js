@@ -19,6 +19,7 @@ uniform vec4 waterStart;
 uniform vec4 waterGoal;
 uniform vec4 weather; // cloud, cold, thaw, rain
 uniform vec3 skyLight;
+uniform float sharpness;
 uniform sampler2D randomTex;
 uniform vec4 params;    // time, season, intensity, desired waterline
 uniform vec4 scene;     // tall pool, width, height, local season clock
@@ -53,22 +54,23 @@ float falls(vec2 a,vec4 span,float width,float t){
   float flow=.17*r.x+.21*s.x+.035*sin(x*13.+s.y*2.+t*2.)+.093*r.y+.064;
   return smoothstep(-.03,.13,y)*(1.-smoothstep(.86,1.03,y))*(1.-smoothstep(.66,1.,abs(x)))*flow;
 }
-// Pixel reconstruction at the actual display scale. Preserve narrow ink
-// strokes and stop contrast enhancement from haloing the distant washes.
+// Only the ink above the waterline is filtered. At the soft end, let the
+// paper texture diffuse more than the roofline and other strong edges.
 vec3 brush(vec2 p){
   vec2 texels=vec2(textureSize(shore,0));
   vec2 tab=p*texels-.5, f=fract(tab);
-  vec2 q=(floor(tab)+.5+mix(f,f*f*(3.-2.*f),.21))/texels;
+  vec2 q=(floor(tab)+.5+mix(f,f*f*(3.-2.*f),.21*smoothstep(.50,1.,sharpness)))/texels;
   vec3 ink=textureLod(shore,q,0.).rgb;
-  vec2 d=1./texels;
+  vec2 d=mix(1.45,1.,smoothstep(.0,.48,sharpness))/texels;
   vec3 n=textureLod(shore,q+vec2(0.,d.y),0.).rgb;
   vec3 s=textureLod(shore,q-vec2(0.,d.y),0.).rgb;
   vec3 e=textureLod(shore,q+vec2(d.x,0.),0.).rgb;
   vec3 w=textureLod(shore,q-vec2(d.x,0.),0.).rgb;
   vec3 detail=ink-.25*(n+s+e+w);
   float contrast=abs(lum(n-s))+abs(lum(e-w))+.4*length(detail);
-  float gain=.46*smoothstep(.027,.16,contrast)*(1.-.40*smoothstep(.47,1.25,contrast));
-  return ink+clamp(detail*gain,vec3(-.065),vec3(.061));
+  float soften=.79*(1.-smoothstep(.0,.58,sharpness))*(1.-.37*smoothstep(.22,.78,contrast));
+  float gain=.46*smoothstep(.55,1.,sharpness)*smoothstep(.027,.16,contrast)*(1.-.40*smoothstep(.47,1.25,contrast));
+  return ink-detail*soften+clamp(detail*gain,vec3(-.065),vec3(.061));
 }
 vec3 beneath(vec2 uv,float deep){
   // The warmer/cooler light follows a refracting depth front. Surface light

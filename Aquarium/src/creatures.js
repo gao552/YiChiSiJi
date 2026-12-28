@@ -117,6 +117,113 @@ Pond.mesh = (() => {
     }
     return g.done();
   }
+  // Laterally compressed reef fish, discus, freshwater angels and long-fin
+  // bettas. Every fin grows from a cross-section of the same moving body.
+  function ornamental(family){
+    const g=new Mesh();
+    const copper=family===7,thread=family===8,rocket=family===9,banner=family===10;
+    const angel=family===11,clown=family===12,tang=family===13,sail=family===14;
+    const cardinal=family===15,discus=family===16,scalar=family===17,betta=family===18;
+    const long=copper||rocket,round=discus||angel||clown,finny=banner||sail||scalar||cardinal;
+    const height=betta?.099:clown?.151:cardinal?.16:tang?.191:discus?.321:scalar?.243:angel?.216:banner?.248:.231;
+    const wide=betta?.070:clown?.104:cardinal?.065:tang?.086:discus?.097:.081;
+    const nose=betta?.32:.40,span=betta?.569:cardinal?.668:scalar?.699:.757;
+    const head=round?[.08,.61,.84,.965,1,.986,.91,.74,.50,.215,.18]:
+      betta?[.09,.64,.89,1,.99,.96,.84,.65,.49,.38,.32]:
+      [.057,.30,.69,.941,1,.979,.917,.79,.52,.22,.146];
+    const belly=discus?[.05,.60,.826,.937,1,.97,.88,.711,.40,.17,.14]:
+      betta?[.086,.54,.95,1,.96,.88,.76,.61,.45,.37,.33]:
+      [.07,.435,.758,.94,1,.955,.86,.696,.44,.195,.153];
+    const girth=[.107,.524,.819,.955,1,.925,.78,.56,.36,.235,.19];
+    const mouth=long?-.012:scalar?-.032:betta?.025:round?.006:-.035;
+    function section(u){
+      const flare=pow(max(0,1-u/.23),2.2);
+      const top=height*spline(head,u),bottom=height*spline(belly,u);
+      return {x:nose-span*u+(rocket?.156:copper?.095:0)*flare,
+        cy:(top-bottom)*.5+mouth*flare,ry:(top+bottom)*.5,rz:wide*spline(girth,u)};
+    }
+    g.grid(54,32,0,(u,v)=>{
+      const q=section(u),c=cos(v*TAU);
+      return [q.x,q.cy+q.ry*c,q.rz*sin(v*TAU),u,c];
+    });
+    const eu=long?.212:round?.161:betta?.143:.184,eq=section(eu);
+    const er=cardinal?.042:betta?.025:clown?.031:.026;
+    for(const side of [-1,1]){
+      const y=eq.cy+eq.ry*(long?.33:.24),z=eq.rz*(long?.933:.966);
+      for(const [dx,dy,dz,r,part] of [[0,0,0,1.18,1],[.02,0,.43,1,2],[.035,0,.71,.72,3],[.27,.34,1.025,.207,4]]){
+        g.ell([eq.x+dx*er,y+er*dy,side*(z+er*dz)],[r*er,r*er,r*er*(part===1?.64:.46)],part,14,8);
+      }
+    }
+    const tip=section(0);
+    g.ell([tip.x,mouth+.003,0],[.009,.0065,.013],5,10,7);
+    g.ell([tip.x,mouth-.007,0],[.008,.005,.012],5,10,7,0,1);
+    g.ell([tip.x+.006,mouth-.0015,0],[.004,.0019,.011],3,10,6);
+    g.solid=g.i.length;
+    const root=section(1);
+    g.grid(20,40,6,(t,v)=>{
+      const k=v*2-1,a=abs(k),wave=sin(34*v+2*t)*t*t;
+      if(betta){
+        // Half-moon fan with a ruffled edge and uneven radial pleats.
+        const angle=k*1.50,r=.36*t*(1+.022*wave+.024*sin(65*v+t));
+        return [root.x+.024-r*cos(angle)-.038*t,root.cy+.026*k*(1-t)+r*.79*sin(angle),
+          .036*t*sin(28*v+t*1.4)+.011*t*sin(55*v),t,v];
+      }
+      const l=cardinal?.324:scalar?.246:.213,dy=cardinal?.197:scalar?.173:tang?.148:.127;
+      const chord=cardinal?.43+.63*pow(a,1.85):tang?.85+.18*a*a:1-.22*pow(a,2.8);
+      return [root.x+.028-t*l*chord+.003*wave,root.cy+k*mix(root.ry*.78,dy,t),
+        .010*t*sin(16*v),t,v];
+    });
+    // Free edges described independently so the sail, paired sickles and
+    // dorsal pennant keep their own profiles even when seen mid-turn.
+    for(const sign of [-1,1]){
+      const dorsal=sign>0;
+      const high=scalar?[0,.076,.19,.272,.23,.146,.101,.059,.047,.026,0]:
+        cardinal?(dorsal?[0,.142,.172,.091,.01,.104,.162,.092,.044,.015,0]:
+        [0,.16,.137,.10,.08,.054,.047,.035,.018,.01,0]):
+        sail?[0,.079,.152,.195,.199,.194,.182,.175,.166,.138,0]:
+        betta?[0,.091,.123,.131,.139,.145,.162,.174,.165,.122,.018]:
+        banner&&dorsal?[0,.048,.088,.114,.089,.066,.072,.085,.119,.121,0]:
+        discus?[0,.028,.044,.052,.057,.062,.068,.078,.091,.092,0]:
+        clown?[0,.04,.059,.052,.042,.035,.055,.063,.06,.039,0]:
+        [0,.036,.064,.081,.086,.09,.104,.121,.133,.114,0];
+      const start=dorsal?(betta?.37:clown?.20:.185):betta?.28:scalar?.42:clown?.56:.39;
+      g.grid(14,40,7,(t,v)=>{
+        const q=section(mix(start,.933,v)),curve=spline(high,v);
+        const h=curve*(dorsal||scalar||sail||betta?1:.84);
+        const lean=betta?.25:scalar?.20:cardinal?.146:finny?.069:.068;
+        const ray=(.17+.83*sin(v*PI*.87))*(betta?(.52+v):1.);
+        const edge=sin(v*(betta?50:92)+t*.3)*t*t;
+        return [q.x-t*lean*ray,q.cy+sign*(q.ry*.90+(h+edge*(betta?.009:.002))*t),
+          (.008*sin(v*11)+edge*(betta?.02:.002))*t,t,v,0,sign];
+      });
+    }
+    if(banner||thread){
+      // A trailing dorsal filament with a broad base and a fine tip.
+      const q=section(banner?.36:.735);
+      g.grid(30,4,7,(t,v)=>{
+        const r=(banner?.057:.023)*pow(max(0,1-t),1.4);
+        return [q.x-(banner?.62:.36)*t*(.32+.68*t)+r*(2*v-1),
+          q.cy+.96*q.ry+(banner?.365:.143)*sin(2.03*t),.009*sin(t*6),t,.24+v*.38,0,1];
+      });
+    }
+    for(const side of [-1,1]){
+      for(const pelvic of [false,true]){
+        const q=section(pelvic?.424:.33);
+        g.grid(12,15,8,(t,v)=>{
+          const a=.09+v*1.14,reach=(pelvic?(cardinal?.193:.103):.146)*(.78+.22*sin(v*PI))*t;
+          return [q.x-reach*cos(a)-.023*v,q.cy-q.ry*(pelvic?.75:.08)-v*.024-reach*sin(a)*(pelvic?1.:.59),
+            side*(q.rz*(pelvic?.39:.92)+reach*(pelvic?.42:.74)),t,v,pelvic?3:2,side];
+        });
+      }
+      if(scalar||discus||betta){
+        const q=section(.32);
+        g.grid(20,3,8,(t,v)=>[q.x-.17*t*t-(betta?.08:.012)*t+(v-.5)*(.021-.016*t),
+          q.cy-q.ry*.87-(scalar?.34:betta?.109:.122)*t,
+          side*(.037+t*.043),t,v,3,side]);
+      }
+    }
+    return g.done();
+  }
   function turtle() {
     const g=new Mesh();
     // Domed carapace, pale plastron and a separate lip.
@@ -151,5 +258,5 @@ Pond.mesh = (() => {
     }
     return g.done();
   }
-  return family=>family===5?turtle():fish(family);
+  return family=>family===5?turtle():family>=6?ornamental(family):fish(family);
 })();

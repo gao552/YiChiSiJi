@@ -1,0 +1,156 @@
+/* A warm paper journal over the moving tank. All thumbnails are drawn from
+   the individual fish's seed with the same meshes as the live wallpaper. */
+#panel.fishPanel{--w:458px;--copper:#92571d;--blush:#bd5146;--soft:#627970;max-height:min(910px,calc(100vh - 2 * var(--air) - var(--shelf,0px)));background:linear-gradient(147deg,#fffdf4fa 3%,#f9f7ebf7 64%,#e9efe0f7);font-variant-numeric:tabular-nums}
+.side,#balance,.price,.value,.feedHelp,.fishBack,.traits,.petHeadline,.greetHead,.greetTools,.petValues em,.petValues>span,.stat span{display:flex;align-items:center}
+.side{gap:10px}
+#balance{border:1px solid #b77c282d;border-radius:22px;background:#fbefcf99;padding:5px 10px 5px 7px;gap:5px;color:#8d541e;font-size:12px}
+#balance b{font:600 16px Georgia,serif}
+.coin{display:inline-grid;place-items:center;width:17px;height:17px;flex-shrink:0;border-radius:50%;background:linear-gradient(140deg,#fff0a6,#e6a446 68%,#c98332);box-shadow:inset 0 0 0 1px #b27729cc,inset 0 0 0 2.6px #f9d585,0 1px 1px #70401418}
+.coin:after{content:'';width:5px;height:5px;transform:rotate(45deg);border-radius:1px;background:#a66423;box-shadow:0 1px 0 #fff1b1}
+.fishTop{position:sticky;top:0;z-index:2;padding:14px 0 10px;background:linear-gradient(#faf9ee 82%,#faf9eef7);box-shadow:0 3px 5px #faf9ee83}
+.fishTabs{display:flex;gap:3px;padding:3px;background:#2049360c;border-radius:12px;border:1px solid #21422e12}
+.fishTabs button{height:35px;flex:1;color:#466358;font-size:14px;font-weight:500}
+.fishTabs .here{background:#225a4e;color:#fffcf1;box-shadow:0 2px 4px #13332126}
+.fishTabs button:not(.here):hover{background:#ffffff9e}
+.fishFilter{display:flex;gap:2px;justify-content:space-between;margin-top:10px}
+.fishFilter button{flex:auto;white-space:nowrap;font-size:12px;padding:6px 5px;color:#4b695f;border-radius:17px}
+.fishFilter button:hover,.plain:hover{background:#2355410d}
+.fishFilter button.active,.previewChoice button.active{color:var(--red);background:#f4e4d5;font-weight:600}
+.listLead{display:flex;justify-content:space-between;padding:3px 2px 10px;color:#63766c;font-size:12px}
+.offers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.offer{display:block;text-align:left;overflow:hidden;background:#fffef7fa;box-shadow:0 1px 2px #28463a0d;border-radius:13px;border:1px solid #37584424;padding:5px 5px 11px}
+.offer:hover,.offer:focus-visible{background:#fffefb;border-color:#719680;box-shadow:0 5px 12px #1b463019}
+.poolArt{display:grid;place-items:center;position:relative;border-radius:9px;overflow:hidden;isolation:isolate;--sky:#eef1da;--deep:#accec0;
+  background:radial-gradient(ellipse at 45% 15%,#ffffffa1,transparent 70%),linear-gradient(155deg,var(--sky),var(--deep))}
+.water1{--sky:#e2f0ea;--deep:#a4c6cf}
+.water2{--sky:#faf0da;--deep:#d3c6a2}
+.water3{--sky:#e6ecec;--deep:#b5c5d7}
+.poolArt:before,.poolArt:after{content:"";position:absolute;z-index:-1;pointer-events:none}
+.poolArt:before{inset:0;background:linear-gradient(118deg,transparent 15%,#fffff83d 21%,transparent 26%,#ffffff24 27%,transparent 32%,#fffff82e 49%,transparent 53%,transparent 67%,#ffffff36 72%,transparent 78%),
+ radial-gradient(circle at 14% 69%,transparent 2px,#fffffcc2 2.7px,transparent 3.4px),radial-gradient(circle at 88% 32%,transparent 3px,#fffff9dd 4px,transparent 4.6px),radial-gradient(circle at 84% 22%,#ffffffce 1.6px,transparent 2.5px)}
+.poolArt:after{width:86%;height:28%;bottom:-17%;left:-12%;border:1px solid #ffffff89;border-radius:50%;box-shadow:0 0 0 5px #fff2,62px -5px 0 1px #fff2}
+.poolArt img{position:absolute;display:block;object-fit:contain;width:93%;height:94%;pointer-events:none;filter:drop-shadow(0 6px 4px #16403424);transition:transform .39s}
+.offer:hover img{transform:translate(2%,0) scale(1.055)}
+.offer .poolArt{height:clamp(87px,13vh,117px)}
+.rare{position:absolute;left:6px;top:6px;font:500 11px var(--sans);border-radius:6px;padding:2px 6px;box-shadow:0 1px 4px #12362910}
+.quality2{color:#235c80!important;background:#e6f3faed!important}
+.quality3{color:#90500d!important;background:#fff0bde8!important}
+.offerTitle,.offerNote{display:flex;align-items:center;justify-content:space-between;margin:10px 6px 0;gap:3px}
+.offerTitle b{font:600 16px/1.35 var(--serif)}
+.price,.value{font:600 15px/1.2 Georgia,serif;color:var(--copper);gap:4px}
+.price .coin,.value .coin{width:14px;height:14px}
+.price.short{color:var(--red)}
+.offerNote{margin-top:4px;color:var(--soft);font-size:12px}
+.offerNote svg,.petRow>svg{width:14px;height:14px;color:#779386}
+#panel.fishPanel #foot{align-items:center;justify-content:space-between}
+.fishPanel #foot .lineBtn{flex:0 1 34%}
+.feedHelp{color:#526e61;font-size:12px;gap:6px}
+.feedHelp svg{color:#3d7c6f;width:17px}
+.petRow{width:100%;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:12px 3px;border-radius:0;text-align:left}
+.petRow:hover{background:#fffefa92}
+.petRow .poolArt{width:102px;height:65px;flex-shrink:0}
+.petInfo,.petValues{display:flex;flex-direction:column;gap:4px}
+.petInfo{flex:1;min-width:0}
+.petInfo b,.greetHead b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.petInfo b{font-size:15px}
+.petValues{font-size:12px;text-align:right;align-items:flex-end;gap:8px;color:var(--jadestone)}
+.petValues em,.petValues>span{gap:4px;font-style:normal}
+.petValues em,.greetHead>span{color:#b34a43}
+.petValues svg,.greetHead span svg,.stat svg{width:15px;height:15px}
+.petValues em svg,.greetHead span svg,.love svg{fill:#ce675d26}
+.smallBar,.stat>div{display:block;border-radius:6px;background:#2d64581c;height:4px;overflow:hidden}
+.smallBar i,.stat>div i{display:block;background:#508879;border-radius:6px;height:100%;transition:width .42s}
+.fishEmpty{text-align:center;padding:60px 12px;color:var(--soft)}
+.fishEmpty>svg{width:48px;height:48px;stroke-width:1}
+.fishEmpty .lineBtn{padding:10px 20px}
+
+.fishBack{justify-content:space-between;margin:9px 0}
+.plain{padding:7px;gap:4px;font-size:13px}
+.plain svg,.roll svg{width:16px;height:16px}
+.fishBack .plain{margin-left:-6px}
+#panel .fishBack small{font:12px Consolas,var(--sans);letter-spacing:.035em}
+.hero{height:clamp(134px,23vh,240px);border-radius:13px}
+.hero img{width:92%;height:92%}
+.previewChoice{position:absolute;bottom:9px;right:9px;display:flex;padding:3px;border-radius:15px;background:#fffdf2e6;font-size:11px;box-shadow:0 1px 6px #1443370d}
+.previewChoice button{padding:4px 9px;border-radius:13px}
+.petHeadline{margin-top:16px;justify-content:space-between;gap:6px}
+.petHeadline h3{font-size:22px!important}
+.traits{gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.traits span{padding:4px 7px;background:#37624d11;color:#345d4e;font-size:11px;border-radius:6px;white-space:nowrap}
+.caption{margin:5px 0 14px}
+.petName{display:flex;align-items:center;border:1px solid #3f594934;border-radius:10px;background:#fffef8;padding:5px 6px 5px 13px;gap:3px}
+.petName:focus-within{border-color:#478875}
+.petName label{display:flex;align-items:center;gap:14px;flex:1;min-width:0}
+.petName label span{font-size:12px;color:var(--soft);white-space:nowrap}
+#petInput{font-weight:600;border:0;outline:none;background:none;min-width:0;flex:1;color:var(--ink);user-select:text}
+.roll{padding:7px 10px;background:#eaf1e7;color:#306454;font-size:12px;gap:4px}
+.roll:hover{background:#dae8d9}
+.fishFacts{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;background:#40634b0a;border:1px solid #416a5817;border-radius:11px;padding:13px 0;margin-top:17px}
+.fishFacts>div+div{border-left:1px solid var(--rule)}
+.fishFacts b{display:flex;justify-content:center;align-items:center;margin-top:5px;font-size:16px;font-weight:500}
+.fishFacts b.value{font-weight:600;font-size:18px}
+.advice{margin:13px 0 0}
+#vitals{margin:15px 0}
+.stat{display:grid;grid-template-columns:auto auto;gap:8px 0;font-size:12px;align-items:center}
+.stat span{gap:5px}
+.stat em{font-style:normal;justify-self:end}
+.stat>div{grid-column:1/-1;height:6px}
+.stat.love{margin-top:13px;color:#ac463e}
+.love>div{background:#b54c4119}
+.love>div i{background:#c96357}
+#petActions{display:flex;align-items:center;gap:5px;margin-top:10px}
+.sell{margin-left:auto;color:var(--red)}
+.saved{background:#f4e1c6;color:#926025}
+.confirmSale{background:#a94531;color:white}
+.confirmSale:hover{background:#ba533e}
+.sendOff{margin-top:18px;text-align:center}
+.sendOff h3{margin:19px 0 8px!important;overflow-wrap:anywhere}
+.sendOff p{color:var(--soft);font-size:13px;line-height:1.65}
+.sendOff>div{display:flex;justify-content:space-between;border-top:1px solid var(--rule);padding:14px 3px;font-size:13px}
+.sendOff strong{color:var(--copper)}
+#greet{position:absolute;pointer-events:auto;padding:11px 13px 13px;width:218px;border-radius:15px;box-shadow:0 8px 30px #022c3555;background:linear-gradient(145deg,#fffef6fa,#eff5e9f7);color:#163f37;border:1px solid #fffbe7d1;animation:slide .23s ease-out}
+.greetHead{gap:6px}
+.greetHead b{font:600 18px var(--serif);flex:1}
+.greetHead span{display:flex;align-items:center;gap:4px;font-size:12px}
+.greetHead .quiet{width:24px;height:24px;margin-right:-5px}
+.greetHead .quiet svg{width:16px}
+#greet small{display:block;margin:6px 0 11px;color:#516d5f;font-size:12px}
+.greetTools{gap:7px}
+.greetTools button{flex:1;height:34px;font-size:12px}
+.greetTools button:first-child{flex:0 0 40%}
+.greetTools svg{width:16px}
+.greetTools button:disabled,.fishPanel .primary:disabled{opacity:.65}
+@media(max-height:800px){
+  #panel.fishPanel header{padding:11px 17px 8px 20px}
+  .fishPanel #tabs button{height:34px}
+  .fishTop{padding:10px 0 7px}
+  .fishFilter{margin-top:7px}
+  .fishPanel #foot{padding:9px 20px}
+  .fishBack{margin:4px 0}
+  .hero{height:clamp(100px,19vh,151px)}
+  .fishFacts{margin-top:11px;padding:7px 0}
+  .caption{margin:4px 0 8px}
+  .petHeadline{margin-top:9px}
+  #vitals{margin:10px 0}
+  .advice{margin-top:8px}
+  .stat.love{margin-top:9px}
+}
+@media(max-width:430px){
+  .fishFilter button{padding:6px 2px;font-size:11px}
+  .offerTitle b{font:600 13px var(--sans)}
+  .offers{gap:7px}
+  .price{font-size:13px}
+  .offerTitle,.offerNote{margin-left:3px;margin-right:3px}
+  .offerNote{font-size:11px}
+  .feedHelp svg{display:none}
+  .feedHelp{font-size:11px}
+  .petRow{gap:8px}
+  .petRow .poolArt{width:75px;height:51px}
+  .petInfo b{font-size:13px}
+  .petValues{font-size:11px}
+  .traits span{font-size:10px;padding:4px}
+  .petHeadline h3{font-size:17px!important}
+  #balance{padding:5px 7px;font-size:11px}
+  #panel.fishPanel #foot{padding:10px 14px}
+  .side{gap:5px}
+}

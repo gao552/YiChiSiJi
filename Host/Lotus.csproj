@@ -13,12 +13,13 @@
     <ApplicationIcon Condition="Exists('lotus.ico')">lotus.ico</ApplicationIcon>
     <Product>一池四时</Product>
     <Description>一池四时 · 桌面观鱼</Description>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <DebugType>embedded</DebugType>
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="LotusChecks" />
+    <EmbeddedResource Condition="'$(FishChecks)' == 'true'" Include="..\Tests\interactions.mjs" LogicalName="Aqua/src/interactions.js" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <EmbeddedResource Include="..\Aquarium\**\*.html;..\Aquarium\**\*.js;..\Aquarium\**\*.css;..\Aquarium\**\*.png" LogicalName="Aqua/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

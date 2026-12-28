@@ -6,6 +6,7 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec2 coord;
 layout(location=3) in vec3 extra;
 uniform vec2 viewport;
+uniform vec4 genes; // hue, pattern, luster, development
 uniform vec4 body;   // centre x/y (CSS px), depth, body length
 uniform vec4 motion; // yaw, pitch, time along swimming cycle, effort
 uniform vec4 info;   // variety, variation seed, bend, opacity
@@ -25,6 +26,16 @@ void main(){
   uv=coord; part=int(extra.x+.5);
   local=p;
   int bone=int(extra.y+.5);float side=extra.z;
+  // Shorter fin rays on fry and travelling ripples through betta fins.
+  if(part>=6&&part<=8){
+    float young=1.-genes.w;
+    p.y*=1.-.19*young*coord.x;
+    if(part==6)p.x+=.042*young*coord.x;
+    if(info.x>=37.&&info.x<=38.){
+      p.z+=.033*coord.x*sin(phase*1.9-coord.x*4.+coord.y*10.);
+      p.y+=.019*coord.x*sin(phase*1.23+coord.y*7.);
+    }
+  }
   if (abs(info.x-10.)<.1) {
     if(bone>=5) {
       float pivot=(bone==5?.135:-.268);
@@ -53,6 +64,7 @@ void main(){
     // backwards and grows in amplitude, with a distinct second harmonic.
     float a=.34-p.x, effort=clamp(force,.4,2.);
     float wave=mix(.58,.90,clamp(effort-.66,0.,1.));
+    if(info.x>=12.&&info.x<=36.)wave*=.62;
     float phase0=phase+2.35;
     float q=(p.x-.115);
     float dist=abs(q),sg=sign(q);
@@ -85,6 +97,7 @@ uniform vec4 info;
 uniform vec4 body;
 uniform vec4 params; // time, season, lighting, water height
 uniform vec3 fog;
+uniform vec4 genes;
 uniform float outline;
 in vec3 n;
 in vec2 uv;
@@ -100,7 +113,13 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha
 float dotmask(vec2 p,vec2 anchor,vec2 r,float grain){
   return 1.-smoothstep(.93,1.07,length((p-anchor)/r)+grain);
 }
+${Pond.ornamentalPigment}
 vec3 pigment(int k,float v,vec2 p,float seed){
+  if(k>=12){
+    if(k<=36)p.y=paintedY(k);
+    return scalesOf(k,p,seed);
+  }
+  p.y+=.16*(genes.y-.5)*sin(p.x*14.+seed);
   float g=noise(p*vec2(11.,2.)+seed)-.5;
   float a=sin(seed)*.052;
   float blot=(g*.47+(noise(p*vec2(22.,4.)-seed)-.5)*.29);
@@ -135,6 +154,10 @@ vec3 pigment(int k,float v,vec2 p,float seed){
     ink=mix(ink,scarlet,.89*dotmask(p,vec2(.58,.4),vec2(.143,.48),blot));
     ink=mix(ink,sumi,.92*dotmask(p,vec2(.81,.12),vec2(.093,.47),blot));
   }
+  if(k!=0&&k!=2&&k!=3){
+    float fleck=noise(p*vec2(19.,5.)+seed);
+    ink=mix(ink,k==6?bronze:ivory,.35*smoothstep(.76-.23*genes.y,.964,fleck)*smoothstep(.13,.42,p.x));
+  }
   return ink;
 }
 float shell(vec2 uv){
@@ -166,11 +189,11 @@ void main(){
     vec2 p=vec2(u,v);
     ink=pigment(k,v,p,seed);
     // Offset rows of delicate crescent scales, avoiding aliasing on fry.
-    vec2 sc=p*vec2(17.,3.5);
+    vec2 sc=p*(k>=12&&k<=36?vec2(22.,6.5):vec2(17.,3.5));
     sc.x+=mod(floor(sc.y),2.)*.5;
     float d=length(vec2(fract(sc.x)-.235,(fract(sc.y)-.5)*.81));
     float scales=smoothstep(.241,.36,u)*(1.-smoothstep(.85,1.,u))*(1.-abs(v)*.77);
-    scales*=clamp(body.w/142.,.03,1.);
+    scales*=clamp(body.w/142.,.03,1.)*(.43+.57*genes.w);
     ink*=1.+scales*(.115*(hash(floor(sc))-.5)-.110*(1.-smoothstep(.0,.138,abs(d-.53))));
     spec+=.132*scales*(1.-smoothstep(.0,.21,abs(d-.36)))*max(.1,.5+sin(sc.y*6.)*.51);
     float gill=abs(u-(.258-.052*pow(abs(v+.05),2.)));
@@ -188,6 +211,7 @@ void main(){
       ink=mix(ink,vec3(.049,.279,.424),1.-smoothstep(.14,.28,d));
       ink=mix(ink,aqua,smoothstep(.80,1.,u));
     }
+    if(k>=12)ink=finInk(k,u,v,seed);
     float rays=(part==6?11.:part==7?10.:7.);
     float line=v*rays+.13*sin(u*4.+v*5.);
     float edge=min(min(v,1.-v),1.-u);
@@ -196,10 +220,17 @@ void main(){
     pen+=.48*(1.-smoothstep(.0,.06,edge))+.185*vein;
     spec+=.053*(1.-vein);
     alpha=(k==9||k==6?.92:.83)-.28*u+.06*vein+.13*(1.-smoothstep(0.,.06,edge));
-    if(part==8)alpha+=.095;
+    if(k>=12&&k<=38){
+      if(part==8)alpha=(k==35||k==36) ? .70 : .21+.13*vein;
+      else alpha=.952-.082*u+.062*vein;
+      if(k==35||k==36)alpha-=.23*u;
+      if(k>=37)alpha-=.14*u;
+      pen*=.61;
+    }else if(part==8)alpha+=.095;
+    alpha*=.72+.28*genes.w;
     if(N.z<0.)N=-N;
   } else if(part==1)ink=vec3(.263,.173,.129);
-  else if(part==2)ink=vec3(.947,.697,.306);
+  else if(part==2)ink=k>=32&&k<=34?scarlet:vec3(.947,.697,.306);
   else if(part==3)ink=vec3(.068,.081,.085);
   else if(part==4)ink=vec3(1.,1.,.983);
   else if(part==5)ink=k==6?sumi:vec3(.86,.558,.393);
@@ -215,6 +246,19 @@ void main(){
     ink=mix(vec3(.333,.393,.182),vec3(.612,.634,.326),.55+.14*sin(u*37.+v*10.));
     ink=mix(ink,vec3(.884,.76,.298),.27*(1.-smoothstep(.03,.18,abs(sin(v*17.+sin(u*12.))))));
     pen=.58*(1.-smoothstep(.04,.31,facing));
+  }
+  if(part==0||fin||part>=10){
+    // Gentle colour rotation about the neutral axis leaves blacks and whites intact.
+    vec3 axis=vec3(.57735027);
+    float hue=genes.x*.223,iridescence=smoothstep(.47,.99,genes.z);
+    ink=ink*cos(hue)+cross(axis,ink)*sin(hue)+axis*dot(axis,ink)*(1.-cos(hue));
+    float chroma=clamp(.62+.46*genes.w+.068*genes.y,.0,1.15);
+    ink=mix(vec3(dot(ink,vec3(.24,.61,.15))),ink,chroma);
+    ink=mix(ink,pearl,.16*(1.-genes.w));
+    float glint=.56+.44*sin(14.*local.x+7.*local.y+seed+N.x*3.);
+    vec3 lustre=genes.z>.965?gold:genes.z>.79?teal:pearl;
+    ink+=lustre*iridescence*glint*(.042+.135*pow(max(0.,1.-facing),1.4))*genes.w;
+    spec+=.095*iridescence*glint*pow(max(N.z,0.),6.);
   }
   // Warm key light through the surface, a cool secondary bounce and ink edge.
   float lit=dot(N,normalize(vec3(.19,-.87,.53)));

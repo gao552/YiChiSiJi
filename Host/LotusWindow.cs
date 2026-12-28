@@ -19,7 +19,7 @@ internal sealed class LotusWindow : Form
     readonly int requestedScreen;
     DesktopLayer? layer;
     WaterApp[] apps=[];
-    bool loaded,ready,scanning,applying,paused,bubblesOff,exiting,occluded;
+    bool loaded,ready,scanning,applying,bubblesOff,exiting,occluded;
     long refreshAfter,launchAfter;
     string? screenId;
     int beat;
@@ -133,8 +133,6 @@ internal sealed class LotusWindow : Form
                     bubblesOff=StringField("mode")=="off"; ready=true;
                     if(layer!=null) layer.SendLayout();
                     PublishApps();BuildTray();break;
-                case "state":
-                    paused=m.GetProperty("paused").GetBoolean();BuildTray();break;
                 case "error":Warn(StringField("error")??"渲染出错",true);break;
                 case "appMode":
                     bubblesOff=StringField("mode")=="off";
@@ -145,6 +143,9 @@ internal sealed class LotusWindow : Form
                     _=Apply(Screen.FromControl(this));break;
                 case "exit" when probe==null && Native.RecentUserInput(): Close();break;
                 case "preview" when probe==null:Preview();break;
+                case "typing" when probe==null && layer!=null && Native.RecentUserInput():
+                    if(!view.ContainsFocus)view.Focus();
+                    break;
                 case "desktopMenu" when probe==null && Native.RecentUserInput():layer?.Context();break;
                 case "launch" when probe==null && Native.RecentUserInput():
                     var item=apps.FirstOrDefault(a=>a.Key==StringField("id"));
@@ -188,10 +189,8 @@ internal sealed class LotusWindow : Form
             var path=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if(Directory.Exists(path)) Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
         });
-        Entry("撒鱼食",()=>ActionOnView("feed"));
         Entry("整理 / 放开应用",()=>ActionOnView("grid"));
         Entry(bubblesOff?"显示应用气泡":"隐藏应用气泡",()=>ActionOnView("restore"));
-        Entry(paused?"继续游动":"暂停游动",()=>ActionOnView("pause"));
         var seasons=new ToolStripMenuItem("切换四季");
         foreach(var pair in new (string Label,int Id)[]{("桃溪初晴",0),("夏山听泉",1),("枫渡斜阳",2),("寒江月雪",3),("跟随月份",-1),("四季轮转",-2)})
             seasons.DropDownItems.Add(pair.Label,null,(_,_)=>ActionOnView("season",pair.Id));
@@ -215,7 +214,7 @@ internal sealed class LotusWindow : Form
             layer.VerifyOrder();
             if(!view.Visible||view.ClientSize.Width<64)throw new InvalidOperationException("桌面窗口不可见，已退回预览。");
             if(probe==null){
-                tray.ShowBalloonTip(3400,"一池四时","点小屋调整四季和鱼群。双击托盘鱼图标回到窗口，右击可退出。",ToolTipIcon.Info);
+                tray.ShowBalloonTip(3400,"一池四时","点小屋逛鱼市，单击鱼互动，双击水下空白处投食。右击托盘鱼图标可退出。",ToolTipIcon.Info);
             }
         }catch(Exception ex){Warn("暂时无法设为壁纸。\n"+ex.Message,true);}
         finally {applying=false;}

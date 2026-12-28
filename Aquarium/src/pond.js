@@ -9,54 +9,51 @@ const Pond = (() => {
     return ()=>{seed |= 0;seed = seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);
       t=(t+Math.imul(t^t>>>7,61|t))^t;return ((t^t>>>14)>>>0)/4294967296;};
   }
-  const types = [
-    // species, painting, mesh, adult length, cruising speed, tail beats/sec
-    ['红白锦鲤',0,0,158,42,1.03,'绯红成岛，白底如雪'],
-    ['黄金锦鲤',1,0,144,43,1.14,'日光下鳞片泛金'],
-    ['昭和三色',2,0,155,39,1.06,'墨斑间有红白相映'],
-    ['丹顶锦鲤',3,0,152,41,1.03,'一抹朱砂落在额间'],
-    ['朱砂琉金',4,1,114,32,1.28,'圆身双尾，游速舒缓'],
-    ['月白蝶鲤',5,2,187,38,0.92,'银白长鳍，舒展如绢'],
-    ['墨龙睛',6,1,106,29,1.17,'墨黑鱼身，尾缘透金'],
-    ['青鳉',7,3,49,51,2.04,'银青小鱼，喜结伴巡游'],
-    ['红莲灯',8,3,53,57,2.16,'水中一笔蓝光与朱红'],
-    ['锦尾孔雀',9,4,79,44,1.67,'扇尾上点缀蓝金色斑'],
-    ['草龟',10,5,105,22,0.52,'划动四足，偶尔浮上水面'],
-    ['橘红和金',11,0,115,47,1.36,'朱橘小鱼，灵动好食']
-  ].map(([name,kind,mesh,length,speed,beat,caption])=>({name,kind,mesh,length,speed,beat,caption}));
-  const defaultStock=[0,1,2,11,0,1,4,3,11,10,7,7,7,7,7,7];
+  const book=typeof module!=='undefined'?require('./fish-book.js'):FishBook;
+  const {types,limit,traits,market,newSeed,fry,grown,hunger,bond,friendly}=book;
+  const defaultStock=[0,12,2,11,13,1,4,3,11,10,7,7,7,7,7,7];
   const seasons=['spring','summer','autumn','winter'];
   const seasonLabel=['春','夏','秋','冬'];
   const nowSeason=()=>floor(((new Date().getMonth()+10)%12)/3);
-  const defaults=()=>({
-    version:1,season:1,cycle:180,duration:30,water:.50,light:1,particles:1,speed:1,zoom:1,frames:30,quality:1,
-    fishNames:false,clock:false,apps:'auto',bubbleSize:1,bubbleSpeed:1,opacity:.86,feedOnClick:true,
-    stock:defaultStock.map((kind,i)=>({kind,seed:(i+3)*317,age:5+i%3,bites:3,last:Date.now(),name:''}))
-  });
-  function sanitize(raw) {
-    const o=defaults();
-    if (!raw || raw.version!==1) return o;
-    for (const [k,a,b] of [['season',-2,3],['cycle',15,1800],['duration',15,120],['water',.36,.62],['light',0,1.7],['particles',0,2],
+  function defaults(now=Date.now(),salt=newSeed()){
+    const rng=randomSeed(salt);
+    return {
+      version:2,season:1,cycle:180,duration:30,water:.50,light:1,sharpness:.25,particles:1,speed:1,zoom:1,frames:30,quality:1,
+      fishNames:false,clock:false,apps:'auto',bubbleSize:1,bubbleSpeed:1,opacity:.86,feedOnClick:true,
+      market:market(null,salt),
+      stock:defaultStock.map(kind=>fry({kind,seed:floor(rng()*4294967295)+1},now))
+    };
+  }
+  function sanitize(raw,now=Date.now()) {
+    const o=defaults(now);
+    if (!raw || ![1,2].includes(raw.version)) return o;
+    for (const [k,a,b] of [['season',-2,3],['cycle',15,1800],['duration',15,120],['water',.36,.62],['light',0,1.7],['sharpness',0,1],['particles',0,2],
       ['speed',.25,2],['zoom',.55,1.7],['bubbleSize',.55,1.6],['bubbleSpeed',.1,2.5],['opacity',.25,1],['quality',.55,1.5]])
       if (Number.isFinite(raw[k])) o[k]=clamp(raw[k],a,b);
     o.season=Math.round(o.season);
     if ([24,30,45,60].includes(raw.frames)) o.frames=raw.frames;
     if (['auto','all','off','sparse'].includes(raw.apps)) o.apps=raw.apps;
     for(const key of ['clock','fishNames','feedOnClick']) if (typeof raw[key]==='boolean') o[key]=raw[key];
-    if (Array.isArray(raw.stock)) o.stock=raw.stock.filter(x=>x&&Number.isInteger(x.kind)&&types[x.kind]).slice(0,64).map((x,i)=>({
-      kind:x.kind, name:typeof x.name==='string'?x.name.slice(0,18):'', seed:x.seed>>>0||i+23,
-      age:clamp(+x.age||0,0,99999), bites:clamp(+x.bites||0,0,99999), last:clamp(+x.last||Date.now(),0,Date.now())
-    }));
+    if(raw.version===2)o.market=market(raw.market);
+    if (Array.isArray(raw.stock)) o.stock=raw.stock.filter(x=>x&&Number.isInteger(x.kind)&&types[x.kind]).slice(0,limit).map((x,i)=>{
+      const rec=fry({kind:x.kind,seed:x.seed>>>0||i+23},now,x.name);
+      // V1 stored age in hours of active swimming. Carry it forward exactly once.
+      if(raw.version===1)rec.born=max(0,now-clamp(+x.age||0,0,99999)*3600000);
+      else if(Number.isFinite(x.born))rec.born=clamp(x.born,0,now);
+      rec.last=clamp(+x.last||0,0,now);
+      rec.bites=floor(clamp(+x.bites||0,0,999999));
+      rec.locked=x.locked===true;
+      rec.raised=raw.version===1?rec.bites+.9*(+x.age||0)>=12:x.raised===true;
+      return rec;
+    });
     return o;
   }
-  const fullness=(record,now=Date.now())=>clamp(1-(now-record.last)/86400000);
-  const grown=record=>clamp((record.bites+record.age*.9)/12);
-  const years=(record)=>record.age;
   class PondWorld {
-    constructor(prefs,seed,dirty=()=>{}) {
+    constructor(prefs,seed,dirty=()=>{},persist=()=>true,now=Date.now()) {
+      this.now=now;this.persist=persist;this.cursor=null;this.visitors=[];this.favorite=null;this.onMeal=()=>{};
       this.prefs=prefs;this.rng=randomSeed(seed);this.dirty=dirty;
       this.time=0;this.elapsed=0;this.food=[];this.rings=[];this.air=[];this.fish=[];
-      this.width=0; this.height=0; this.throttle=-2;this.biteTimer=0;this.feedCount=0;
+      this.width=0; this.height=0; this.throttle=-2;this.feedCount=0;
     }
     resize(w,h) {
       w=max(160,w);h=max(160,h);
@@ -74,8 +71,10 @@ const Pond = (() => {
       }
     }
     size(f) {
+      // Keep the smallest newborns easy to recognise and click at desktop scale.
+      const visibleFry=clamp(44/f.type.length,.28,.52);
       return min(this.width*.32,(this.height-this.line)*.53,
-        f.type.length*this.unit*this.prefs.zoom*f.factor*(.725+.275*grown(f.record))*(.65+.45*f.z));
+        f.type.length*this.unit*this.prefs.zoom*f.factor*mix(visibleFry,1,f.displayGrowth)*(.65+.45*f.z));
     }
     create(record,i=-1) {
       const r=randomSeed(record.seed), type=types[record.kind];
@@ -83,21 +82,115 @@ const Pond = (() => {
         [.54,.52,.94,-1],[.76,.77,.92,1],[.14,.52,.57,1],[.46,.22,.62,1],[.87,.40,.44,-1],[.59,.73,.45,-1],
         [.45,.14,.20,1],[.50,.19,.27,1],[.43,.24,.31,1],[.39,.16,.12,1],[.53,.125,.29,1],[.35,.255,.24,1] ];
       const [x,y,z,sign]=points[i]||[.20+r()*.60,.20+r()*.55,.15+r()*.78,r()>.5?1:-1];
-      const f={record,type,x:x*this.width,y:this.line+(this.height-this.line)*y,z,
+      const genes=traits(record);
+      const f={record,type,genes,growth:grown(record,this.now),displayGrowth:grown(record,this.now),following:false,shyUntil:0,heart:0,x:x*this.width,y:this.line+(this.height-this.line)*y,z,
         yaw:(sign>0?0:PI)+(r()-.5)*.57,pitch:(r()-.5)*.65,phase:r()*TAU,stroke:1,
         bend:0,speed:type.speed*(.6+r()*.4),timer:0,drift:r()*TAU,sense:0,
-        factor:.90+r()*.18,vx:0,vy:0,vz:0,turn:1,tx:0,ty:0,tz:0};
-      f.len=this.size(f); this.fish.push(f); this.goal(f,sign,i>=0);
+        factor:genes.max10/(type.cap*8.5),vx:0,vy:0,vz:0,turn:1,tx:0,ty:0,tz:0};
+      f.len=this.size(f);
+      if(i>=16||(i>=10&&type.mesh!==3))this.place(f,false);
+      this.fish.push(f);this.goal(f,sign,i>=0);
       return f;
     }
-    add(kind) {
-      if (!types[kind] || this.fish.length>=64) return;
-      const rec={kind, name:'', age:0,bites:0,seed:floor(this.rng()*2147483646)+1,last:Date.now()};
-      this.prefs.stock.push(rec);const f=this.create(rec);
-      this.ring(f.x,f.y,1);this.burst(f.x,f.y,7);this.dirty();return f;
+    // Prefer open water near the viewer when introducing a new pet. At load
+    // time, spread larger residents across the tank without splitting shoals.
+    place(f,arrival,icons=[]){
+      const rng=randomSeed(f.record.seed^0x72c3ab9d);
+      const room=this.height-this.line,edge=min(room*.39,f.len*f.type.extent+12);
+      let best=-Infinity;
+      for(let n=0;n<26;n++){
+        const x=this.width*(arrival?(n===0?.42:.27+.38*rng()):.10+.80*rng());
+        const y=this.line+edge+(room-edge*2)*(arrival?(n===0?.44:.16+.61*rng()):rng());
+        let space=Infinity;
+        for(const other of this.fish){
+          if(other===f)continue;
+          const d=hypot(x-other.x,1.24*(y-other.y))-(other.len+f.len)*.53;
+          space=min(space,d);
+        }
+        for(const b of icons)space=min(space,hypot(x-b.x,y-b.y)-b.r-f.len*.6);
+        if(space>best){f.x=x;f.y=y;best=space;}
+        if(arrival&&best>this.unit*35)break;
+      }
     }
-    remove(i) {
-      if(i>=0&&i<this.fish.length) {this.fish.splice(i,1);this.prefs.stock.splice(i,1);this.dirty();}
+    // Coin and stock changes are written together, before changing the live tank.
+    transact(stock,market){
+      const next={...this.prefs,stock,market};
+      if(!this.persist(next))return false;
+      Object.assign(this.prefs,{stock,market});
+      return true;
+    }
+    buy(candidate,name,icons=[]){
+      const kind=candidate?.kind,type=types[kind],{stock,market}=this.prefs;
+      if(!Number.isInteger(kind)||!type||book.offer(this.prefs,kind).seed!==candidate.seed)return {error:'这尾鱼已被领走，请重新挑选。'};
+      if(stock.length>=limit)return {error:'鱼池已满，可以先出售一尾成鱼。'};
+      if(market.coins<type.cost)return {error:'鱼币不足，养大后卖鱼可以赚取鱼币。'};
+      const record=fry(candidate,this.now,name||book.nameFor(candidate.seed));
+      const turns=market.turns.slice();
+      turns[kind]=(turns[kind]+1)>>>0;
+      if(!this.transact([...stock,record],{...market,turns,coins:market.coins-type.cost}))return {error:'未能保存，鱼币没有扣除。'};
+      const f=this.create(record);
+      f.yaw=0;f.pitch=0;f.z=.86;f.visit=this.elapsed+2;
+      f.len=this.size(f);this.place(f,true,icons);this.goal(f,1);this.ring(f.x,f.y,.32);this.burst(f.x,f.y,8);
+      return {fish:f};
+    }
+    sell(f){
+      const index=this.fish.indexOf(f),{stock,market}=this.prefs;
+      if(index<0||stock[index]!==f.record)return {error:'这尾鱼已经离开了。'};
+      if(f.record.locked)return {error:'已珍藏的伙伴不能出售。'};
+      if(grown(f.record,this.now)<1)return {error:'再养大一点才能出售。'};
+      const value=f.genes.value;
+      if(!this.transact(stock.filter((_,i)=>i!==index),{...market,coins:market.coins+value}))return {error:'未能保存，它还在池中。'};
+      this.fish.splice(index,1);this.food=this.food.filter(g=>g.owner!==f);
+      if(this.favorite===f)this.favorite=null;
+      this.ring(f.x,f.y,.65);this.burst(f.x,f.y,5);
+      return {value};
+    }
+    edit(f,changes){
+      const i=this.fish.indexOf(f);
+      if(i<0)return false;
+      const record={...f.record};
+      if(typeof changes.name==='string')record.name=book.cleanName(changes.name);
+      if(typeof changes.locked==='boolean')record.locked=changes.locked;
+      const next=this.prefs.stock.slice();next[i]=record;
+      if(!this.transact(next,this.prefs.market))return false;
+      f.record=record;f.genes=traits(record);return true;
+    }
+    hit(x,y){
+      let best=null;
+      for(const f of this.fish){
+        const dx=x-f.x,dy=y-f.y,c=cos(f.pitch),s=sin(f.pitch),u=cos(f.yaw)<0?-1:1;
+        const a=max(10,f.len*(.15+.31*abs(cos(f.yaw)))),b=max(9,f.len*min(.34,f.type.extent*.84));
+        if(((dx*c+u*dy*s)/a)**2+((dy*c-u*dx*s)/b)**2<=1&&(!best||f.z>best.z))best=f;
+      }
+      return best;
+    }
+    pointer(x,y){
+      this.cursor=x>=0&&x<=this.width&&y>=this.line&&y<=this.height?{x,y,until:this.elapsed+5}:null;
+    }
+    companions(){
+      const p=this.cursor;
+      if(!p||p.until<this.elapsed){this.cursor=null;return [];}
+      // A small greeting group leaves space around the pointer. Prefer the fish
+      // just hand-fed and remember returning companions while they are in range.
+      const near=[];
+      for(const f of this.fish){
+        if(!friendly(f.record)||f.sense>0||f.shyUntil>this.elapsed)continue;
+        const d=hypot(p.x-f.x,p.y-f.y),r=min(this.width,this.height*1.6);
+        const range=r*(f.genes.temperament.range+.16*bond(f.record)/100);
+        if(d>range*(f.following?1.45:1))continue;
+        const score=d/r-.22*bond(f.record)/100-(f.following?.45:0)-(f===this.favorite?.8:0);
+        near.push({f,score});
+      }
+      return near.sort((a,b)=>a.score-b.score).slice(0,3).map(item=>item.f);
+    }
+    handFeed(f){
+      if(!this.fish.includes(f))return false;
+      if(hunger(f.record,this.now)>0||this.food.some(g=>g.owner===f))return false;
+      const d=f.len*f.type.nose+16*this.unit;
+      const x=clamp(f.x+d*cos(f.yaw),8,this.width-8),y=clamp(f.y+d*sin(f.pitch)-12*this.unit,this.line+6,this.height-6);
+      this.food.push({x,y,z:f.z,vx:0,vy:0,t:0,seed:0,owner:f});
+      this.favorite=f;f.sense=0;this.ring(x,y,.55);this.pointer();
+      return true;
     }
     goal(f,sign=0,first=false) {
       const r=this.rng,w=this.width,h=this.height,line=this.line, room=h-line;
@@ -136,16 +229,20 @@ const Pond = (() => {
     scatter(x,y,force=.75) {
       this.ring(x,y,force);
       for (const f of this.fish) if (hypot(f.x-x,f.y-y)<145*this.unit) {
-        this.goal(f,f.x>x?1:-1); f.sense=.89;f.ty=clamp(f.y+(f.y-y)*1.6,this.line+60*this.unit,this.height-60*this.unit);
+        this.goal(f,f.x>x?1:-1); f.sense=.89; f.shyUntil=this.elapsed+3;f.ty=clamp(f.y+(f.y-y)*1.6,this.line+60*this.unit,this.height-60*this.unit);
       }
     }
-    step(dt) {
+    step(dt,now=this.now+dt*1000) {
+      this.now=now;this.visitors=this.companions();
       dt=clamp(dt,0,.10); this.elapsed+=dt;
+      for(const f of this.fish){
+        f.growth=grown(f.record,now);
+        f.displayGrowth=approach(f.displayGrowth,f.growth,1.7,dt);
+        if(f.growth===1&&!f.record.raised){f.record.raised=true;this.dirty();}
+      }
       const s=dt*this.prefs.speed;
       const n=max(1,Math.ceil(s*42));
       for(let i=0;i<n;i++)this.advance(s/n);
-      this.biteTimer+=dt;
-      if(this.biteTimer>60){for(const f of this.fish)f.record.age+=this.biteTimer/3600;this.biteTimer=0;this.dirty();}
     }
     advance(dt) {
       this.time+=dt;
@@ -154,6 +251,12 @@ const Pond = (() => {
         const g=this.food[i];g.t+=dt;g.vx*=exp(-dt*1.7);g.vy=approach(g.vy,9*u,2,dt);
         g.x=clamp(g.x+(g.vx+sin(t*1.25+g.seed)*5*u)*dt,6*u,w-6*u);
         g.y=clamp(g.y+dt*g.vy,line+5*u,h-rh*.08);
+        if(g.owner){
+          const f=g.owner,d=f.len*f.type.nose,rate=2+g.t*5;
+          g.x=approach(g.x,f.x+d*cos(f.yaw)*cos(f.pitch),rate,dt);
+          g.y=approach(g.y,f.y+d*sin(f.pitch),rate,dt);
+          g.z=f.z;
+        }
         if(g.t>17)this.food.splice(i,1);
       }
       for(let i=this.air.length-1;i>=0;i--){
@@ -167,38 +270,58 @@ const Pond = (() => {
         const speed=f.type.speed*u*(.73+.35*f.z);
         f.timer-=dt;f.sense=max(0,f.sense-dt);
         if (f.timer<=0||hypot(f.tx-f.x,f.ty-f.y)<max(25*u,.28*len)) this.goal(f);
-        const nose=len*(turtle?.48:.34);
+        const nose=len*f.type.nose;
         let mx=f.x+flank*nose*cos(f.pitch),my=f.y+nose*climb;
         let target=null, nearest=Infinity;
-        if (f.sense<.12) for (const g of this.food){
+        if (this.food.length&&f.sense<.12&&!hunger(f.record,this.now)) for (const g of this.food){
+          if(g.owner&&g.owner!==f)continue;
           let d=hypot(g.x-mx,g.y-my,(g.z-f.z)*depth*.43);
+          if(g.owner===f){nearest=d;target=g;break;}
           if(d<nearest){nearest=d;target=g;}
         }
         if(target&&nearest<max(9*u,len*.125, .12*depth*(target.t>3?1:.25))&&target.t>.13) {
-          this.food.splice(this.food.indexOf(target),1);f.record.bites++;f.record.last=Date.now();this.burst(mx,my,3);
+          const greeted=friendly(f.record);
+          this.food.splice(this.food.indexOf(target),1);f.record.bites++;f.record.last=this.now;
+          f.growth=grown(f.record,this.now);this.burst(mx,my,3);f.heart=this.elapsed+1.65;
+          this.onMeal(f,!!target.owner,!greeted&&friendly(f.record));
           f.sense=.55;this.goal(f,flank>=0?1:-1);this.dirty();target=null;
         }
-        let dx=(target?target.x:f.tx)-f.x,dy=(target?target.y:f.ty)-f.y,dz=((target?target.z:f.tz)-f.z)*depth;
+        const place=this.visitors.indexOf(f);
+        const follow=!target&&place>=0&&this.cursor;
+        if(f.following&&!follow)this.goal(f);
+        if(!f.following&&follow&&this.elapsed>(f.greeted||0)){
+          f.heart=this.elapsed+1.35;f.greeted=this.elapsed+12;
+        }
+        f.following=!!follow;
+        const tx=follow?follow.x:target?.x??f.tx;
+        const ty=follow?follow.y+([0,-1,1][place]*len*.35+sin(t*2+f.drift)*6*u):target?.y??f.ty;
+        const tz=follow ? .79-.12*place : (target?.z??f.tz);
+        let dx=tx-f.x,dy=ty-f.y,dz=(tz-f.z)*depth;
         const lenV=max(.001,hypot(dx,dy,dz));dx/=lenV;dy/=lenV;dz/=lenV;
         let drive=f.sense>0?1.85:f.run*(.91+.14*sin(t*1.85+f.drift));
         if(target) drive=clamp(nearest/max(1,len)*1.9,.72,2.8);
+        else if(follow){
+          const gap=hypot(tx-f.x,ty-f.y)-nose;
+          drive=clamp(gap/max(50*u,len)*2.8,.055,2.75)*f.genes.temperament.pace;
+          if(gap<.10*len){dx=flank;dy=.14*sin(t*2+f.drift);dz=.04*side;}
+        }
         else {dy+=.18*sin(t*.86+f.drift);dz+=.13*sin(t*.64+f.drift*3);}
         let ax=0,ay=0,az=0,allies=0;
         for(const b of this.fish) {
           if(b===f)continue;
           const x=f.x-b.x,y=(f.y-b.y)*1.6,z=(f.z-b.z)*depth;
           const d2=x*x+y*y+z*z;
-          const safe=(b.len+len)*(target?.20:.422);
+          const safe=(b.len+len)*(target?.20:follow?.27:.422);
           if(d2<safe*safe&&d2>0.0001) {
-            const d=Math.sqrt(d2),avoid=(1-d/safe)*(target?.7:2.42)/d;
+            const d=Math.sqrt(d2),avoid=(1-d/safe)*(target||follow?.7:2.42)/d;
             dx+=x*avoid;dy+=y*avoid;dz+=z*avoid;
-            if(!target && !small && Math.abs(y)<safe*.47) dy+=(y>0?1:-1)*.47*(1-d/safe);
-          } else if (small && !target && b.type.kind===f.type.kind && d2<(245*u)**2) {
+            if(!target && !follow && !small && Math.abs(y)<safe*.47) dy+=(y>0?1:-1)*.47*(1-d/safe);
+          } else if (small && !target && !follow && b.type.kind===f.type.kind && d2<(245*u)**2) {
             ax+=cos(b.yaw)*.58-x/(160*u); ay+=sin(b.pitch)*.48-y/(180*u);az+=sin(b.yaw)*.58-z/(160*u);allies++;
           }
         }
         if(allies>0){dx=dx*.49+ax/allies;dy=dy*.42+ay/allies;dz=dz*.4+az/allies;}
-        if(!target&&!small&&Math.abs(dy)<.51){
+        if(!target&&!follow&&!small&&Math.abs(dy)<.51){
           for(const b of this.fish){
             if(b===f||b.type.mesh===3)continue;
             const sep=Math.abs(f.x-b.x), radius=(f.len+b.len)*.54;
@@ -208,20 +331,21 @@ const Pond = (() => {
           }
         }
         const border=max(len*.52,min(w*.11,speed*.67))*(target?.65:1);
-        const headroom=min(rh*.21,len*.33+14*u);
+        const headroom=min(rh*.39,len*(f.type.extent+.08)+14*u);
         const bx=clamp((border-f.x)/border)-clamp((f.x-w+border)/border);
         const by=clamp((line+headroom-f.y)/headroom)-clamp((f.y-h+headroom)/headroom);
         dx+=4.5*bx;dy+=by*3.2;dz+=3*(clamp((.18-f.z)/.18)-clamp((f.z-.82)/.18));
-        if(!target&&abs(bx)>.05&&bx*(f.tx-f.x)<0) this.goal(f,Math.sign(bx));
+        if(!target&&!follow&&abs(bx)>.05&&bx*(f.tx-f.x)<0) this.goal(f,Math.sign(bx));
         // A nonzero third component makes turns follow an arc through depth.
         if(flank*dx<0 && abs(flank)>.74 && abs(dz)<.22) dz=f.turn*.22;
         let turn=angle(atan2(dz,dx)-f.yaw);
-        let rate=(small?2.5:turtle?1.32:1.72)*(target?1.55:1)*(1+abs(bx));
+        let rate=(small?2.5:turtle?1.32:1.72)*(target||follow?1.55:1)*(1+abs(bx));
         f.yaw=angle(f.yaw+clamp(turn*2.65,-rate,rate)*dt);
         f.bend=approach(f.bend,clamp(turn,-1,1),4.8,dt);
-        const slope=target?.93:turtle?.50:.53;
+        const slope=target?.93:follow?.79:turtle?.50:.53;
         let pitch=clamp(atan2(dy,hypot(dx,dz)),-slope,slope);
         f.pitch=approach(f.pitch,pitch,3.0,dt);
+        if(f.visit>this.elapsed&&!target&&!follow)drive*=.23;
         const pulse=1+.085*cos(2*f.phase);
         f.speed=approach(f.speed,speed*drive*pulse*(1-.38*clamp(abs(turn))),3.1,dt);
         f.stroke=approach(f.stroke,.38+.68*drive+abs(f.bend)*.46,4,dt);
@@ -229,14 +353,13 @@ const Pond = (() => {
         f.vx=f.speed*cos(f.yaw)*cos(f.pitch);f.vy=f.speed*sin(f.pitch);f.vz=f.speed*sin(f.yaw)*cos(f.pitch);
         const cushion=clamp(f.vx>0?(w-f.x)/border:f.x/border,.09,1);
         f.x=clamp(f.x+f.vx*dt*cushion,len*.17,w-len*.17);
-        const dyLimit=min(len*(.21+abs(sin(f.pitch))*.30),rh*.26);
+        const dyLimit=min(len*(f.type.extent+abs(sin(f.pitch))*.29),rh*.45);
         f.y=clamp(f.y+f.vy*dt,line+dyLimit,h-dyLimit-rh*.026);
         f.z=clamp(f.z+f.vz*dt/depth,.018,.985);
         if(this.rng()<dt*.016)this.burst(mx,my,1+floor(this.rng()*2));
       }
     }
   }
-  return {PI,TAU,clamp,mix,approach,angle,randomSeed,types,seasons,seasonLabel,nowSeason,
-    defaults,sanitize,fullness,grown,years,PondWorld};
+  return {...book,PI,TAU,clamp,mix,approach,angle,randomSeed,seasons,seasonLabel,nowSeason,defaults,sanitize,PondWorld};
 })();
 if(typeof module!=='undefined') module.exports=Pond;

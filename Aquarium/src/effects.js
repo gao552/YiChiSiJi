@@ -187,11 +187,25 @@ Pond.Effects=(()=>{
      }
      c.globalAlpha=1;
      for(let f of fish) {
+       const top=Math.max(line+10,f.y-f.len*(f.type.extent+.015));
+       if(f.heart>world.elapsed){
+         const life=clamp((f.heart-world.elapsed)/1.65);
+         const k=clamp(u*.74,.7,1.25)*(1.+.13*sin(life*PI*4));
+         c.save();
+         c.translate(f.x+Math.cos(f.yaw)*f.len*.19+4*sin(life*5),top-16-33*(1-life)*u);
+         c.scale(k,k);c.globalAlpha=clamp(life*3.7)*.97;
+         c.fillStyle='#ff8273';c.strokeStyle='#fff2d6';c.lineWidth=1.4;
+         c.shadowColor='#25474466';c.shadowBlur=5;
+         c.beginPath();c.moveTo(0,6);
+         c.bezierCurveTo(-14,-2,-6,-11,0,-5);
+         c.bezierCurveTo(6,-11,14,-2,0,6);c.closePath();c.fill();c.stroke();
+         c.restore();
+       }
        if(!prefs.fishNames&&selected!==f)continue;
        const name=f.record.name||f.type.name;
        c.font='500 '+clamp(u*14,11,20)+'px "Microsoft YaHei",sans-serif';
        c.textAlign='center';c.textBaseline='bottom';c.shadowColor='#082e28';c.shadowBlur=4;
-       c.fillStyle='#fffce5';c.fillText(name,f.x,f.y-f.len*.21-6);
+       c.fillStyle='#fffce5';c.fillText(name,clamp(f.x,42,w-42),top-4);
        c.shadowBlur=0;
      }
    }

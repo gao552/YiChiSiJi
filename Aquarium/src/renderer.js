@@ -25,7 +25,13 @@ Pond.Renderer=(()=>{
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.i,gl.STATIC_DRAW);
    let off=0;
    [3,3,2,3].forEach((size,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,size,gl.FLOAT,false,44,off);off+=size*4;});
-   gl.bindVertexArray(null);return {vao,count:data.i.length,solid:data.solid};
+   let x0=1,x1=-1,y0=1,y1=-1;
+   for(let i=0;i<data.v.length;i+=11){
+     const x=data.v[i],y=data.v[i+1];
+     x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);
+   }
+   gl.bindVertexArray(null);
+   return {vao,count:data.i.length,solid:data.solid,cx:(x0+x1)*.5,cy:(y0+y1)*.5,width:x1-x0,height:y1-y0};
  }
  function tex(gl,img) {
    const texture=gl.createTexture();
@@ -50,7 +56,8 @@ Pond.Renderer=(()=>{
      if(!gl)throw Error('当前未能创建 WebGL 2 画面，请开启硬件加速后重新打开。');
      this.w=link(gl,Pond.vertexWater,Pond.fragmentWater);
      this.f=link(gl,Pond.vertexFish,Pond.fragmentFish);
-     this.meshes=Array.from({length:6},(_,i)=>loadMesh(gl,i));
+     this.meshes=Array.from({length:1+Math.max(...Pond.types.map(t=>t.mesh))},(_,i)=>loadMesh(gl,i));
+     this.cards=new Map();this.heroes=new Map();
      this.noise=tex(gl);
      this.garden=new Pond.Shore(gl,link,tex,this.noise);this.rings=new Float32Array(20);
      this.reset=true;this.ready=false;
@@ -76,6 +83,7 @@ Pond.Renderer=(()=>{
      gl.uniform4f(w.params,time%24000,climate.target,prefs.light,prefs.water);
      gl.uniform4f(w.scene,world.tall?1:0,width,height,climate.p);
      gl.uniform3fv(w.sunlight,tint(sun,climate.water));
+     gl.uniform1f(w.sharpness,prefs.sharpness);
      gl.uniform3fv(w.skyLight,tint(sun,climate.air));
      gl.uniform4fv(w.waterStart,climate.startWater);
      gl.uniform4fv(w.waterGoal,[0,1,2,3].map(i=>+(i===climate.target)));
@@ -107,34 +115,72 @@ Pond.Renderer=(()=>{
          gl.bindVertexArray(m.vao);
          gl.uniform4f(p.body,f.x,f.y,f.z,f.len);
          gl.uniform4f(p.motion,f.yaw,f.pitch,f.phase,f.stroke);
-         gl.uniform4f(p.info,f.type.kind,(f.record.seed%512)*.1,f.bend,1);
+         gl.uniform4f(p.info,f.type.kind,f.genes.ink,f.bend,1);
+         gl.uniform4f(p.genes,f.genes.tone,f.genes.pattern,f.genes.luster,f.displayGrowth??f.growth);
          gl.drawElements(gl.TRIANGLES,pass===1?m.count-m.solid:m.solid,gl.UNSIGNED_SHORT,pass===1?m.solid*2:0);
        }
      }
      gl.bindVertexArray(null);gl.depthMask(true);gl.disable(gl.BLEND);
    }
-   // One off-screen atlas for the gallery using the same fish and lighting.
-   portraits(){
-     const gl=this.gl,oldW=this.canvas.width,oldH=this.canvas.height;
-     const iw=238,ih=136,cols=4;
-     this.canvas.width=iw*cols;this.canvas.height=ih*3;
-     gl.viewport(0,0,this.canvas.width,this.canvas.height);
-     gl.clearColor(0.,0.,0.,0.);gl.clear(gl.COLOR_BUFFER_BIT);
-     this.drawFish(Pond.types.map((type,i)=>({
-       type,record:{seed:(i+3)*317},yaw:0,pitch:-.08,x:iw*((i%4)+(i===10?.5:.615)),y:ih*(.51+Math.floor(i/4)),
-       z:.87,len:([1,4].includes(type.mesh)?162:type.mesh===5?155:193),phase:1.1,stroke:.27,bend:0
-     })),iw*cols,ih*3,0,1,1,.5,[.2,.3,.25]);
-     const list=[];
-     let cv=document.createElement('canvas');cv.width=iw;cv.height=ih;
-     let ctx=cv.getContext('2d',{willReadFrequently:true});
-     for(let i=0;i<Pond.types.length;i++){
-       ctx.drawImage(this.canvas,iw*(i%4),ih*Math.floor(i/4),iw,ih,0,0,iw,ih);
-       let d=ctx.getImageData(0,0,iw,ih),a=d.data;
-       for(let j=0;j<a.length;j+=4)if(a[j]+a[j+1]+a[j+2]<14)a[j+3]=0;
-       ctx.putImageData(d,0,0);list.push(cv.toDataURL());
+   // Draw the actual individuals on a transparent framebuffer. The wallpaper
+   // canvas never changes size when a visitor opens the market or a profile.
+   portraits(entries,large=false){
+     if(!entries.length)return [];
+     const cache=large?this.heroes:this.cards;
+     const list=entries.map(({record,growth=1})=>{
+       const age=Math.round(growth*20)/20;
+       return {record,age,key:[record.kind,record.seed,age].join('.')};
+     });
+     const pending=list.filter(item=>!cache.has(item.key));
+     if(pending.length){
+       const gl=this.gl,iw=large?704:304,ih=large?416:180;
+       const cols=Math.min(6,pending.length),rows=Math.ceil(pending.length/cols);
+       const w=cols*iw,h=rows*ih;
+       const fb=gl.createFramebuffer(),color=gl.createRenderbuffer(),depth=gl.createRenderbuffer();
+       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+       gl.bindRenderbuffer(gl.RENDERBUFFER,color);
+       gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,w,h);
+       gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,color);
+       gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+       gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+       gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('无法绘制鱼谱');
+       gl.viewport(0,0,w,h);gl.clearColor(0.,0.,0.,0.);gl.clear(gl.COLOR_BUFFER_BIT);
+       const pixels=new Uint8Array(w*h*4);
+       try{
+         const group=pending.map(({record,age},i)=>{
+           const type=Pond.types[record.kind],m=this.meshes[type.mesh];
+           const scale=large?.71+.29*age:.91+.09*age;
+           const len=Math.min(iw*.91/m.width,ih*.91/m.height)*scale;
+           return {type,record,genes:Pond.traits(record),yaw:0,pitch:0,x:iw*((i%cols)+.5)-m.cx*len,
+             y:ih*(.5+Math.floor(i/cols))+m.cy*len,z:.954,len,phase:1.26,stroke:.25,bend:0,growth:age};
+         });
+         gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+         this.drawFish(group,w,h,0,1,.9,.5,[.2,.3,.25]);
+         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+       }finally{
+         gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+         gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(color);gl.deleteRenderbuffer(depth);
+         gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+         gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+       }
+       const cv=document.createElement('canvas');cv.width=iw;cv.height=ih;
+       const ctx=cv.getContext('2d',{willReadFrequently:true}),image=ctx.createImageData(iw,ih),dst=image.data;
+       pending.forEach(({key},i)=>{
+         const ox=iw*(i%cols),oy=h-1-ih*Math.floor(i/cols);
+         for(let y=0;y<ih;y++){
+           let k=4*(w*(oy-y)+ox);
+           for(let j=4*iw*y,end=j+4*iw;j<end;j+=4,k+=4){
+             const alpha=pixels[k+3],inv=alpha?255/alpha:0;
+             dst[j]=pixels[k]*inv;dst[j+1]=pixels[k+1]*inv;dst[j+2]=pixels[k+2]*inv;dst[j+3]=alpha;
+           }
+         }
+         ctx.putImageData(image,0,0);cache.set(key,cv.toDataURL());
+       });
      }
-     this.canvas.width=oldW;this.canvas.height=oldH;
-     return list;
+     const result=list.map(({key})=>cache.get(key));
+     while(cache.size>(large?5:104))cache.delete(cache.keys().next().value);
+     return result;
    }
  };
 })();
