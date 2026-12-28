@@ -11,7 +11,7 @@ const Pond = (() => {
   }
   const book=typeof module!=='undefined'?require('./fish-book.js'):FishBook;
   const {types,limit,traits,market,newSeed,fry,grown,hunger,bond,friendly}=book;
-  const defaultStock=[0,12,2,11,13,1,4,3,11,10,7,7,7,7,7,7];
+  const defaultStock=[0,1]; // 红白锦鲤、黄金锦鲤
   const seasons=['spring','summer','autumn','winter'];
   const seasonLabel=['春','夏','秋','冬'];
   const nowSeason=()=>floor(((new Date().getMonth()+10)%12)/3);

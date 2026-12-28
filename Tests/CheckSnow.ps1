@@ -41,7 +41,7 @@ function Measure-SnowCoverage($image, $x1, $y1, $x2, $y2){
 $samples=foreach($moment in $moments){
     $path=Join-Path $Folder "V11-powder$moment.png"
     $result=Get-Content -Encoding utf8 -LiteralPath "$path.log" -Raw |ConvertFrom-Json
-    if ($result.gl -ne 0 -or $result.fish -ne 16 -or $result.season -ne 3){throw 'Rendering or fixture failed'}
+    if ($result.gl -ne 0 -or $result.fish -ne 2 -or $result.season -ne 3){throw 'Rendering or fixture failed'}
     $im=[Drawing.Bitmap]::new([string](Resolve-Path -LiteralPath $path))
     try {
         [pscustomobject]@{

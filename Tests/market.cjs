@@ -15,6 +15,21 @@ function tank(prefs,save=()=>true,now=start){
 function advance(w,seconds){for(let i=0;i<seconds*30;i++)w.step(1/30);}
 const canBuy=(w,kind=12)=>offer(w.prefs,kind);
 const copy=obj=>JSON.parse(JSON.stringify(obj));
+check('Only a new tank gets the two starter koi. Saved fish and empty tanks stay unchanged',()=>{
+  let data=null;
+  const archive=new P.Archive(()=>({getItem:()=>data,setItem:(_,json)=>{data=json;}}));
+  const fresh=archive.load(start);
+  assert.deepEqual(fresh.stock.map(r=>r.kind),[0,1]);
+  assert.ok(fresh.stock.every(r=>life(r,start).stage==='鱼苗'));
+  const previous=[0,12,2,11,13,1,4,3,11,10,7,7,7,7,7,7];
+  fresh.stock=previous.map((kind,i)=>P.fry({kind,seed:501+i},start,'旧友'+i));
+  fresh.market.coins=324;
+  assert.ok(archive.write(fresh));
+  assert.deepEqual(archive.load(start),fresh);
+  fresh.stock=[];
+  assert.ok(archive.write(fresh));
+  assert.deepEqual(archive.load(start),fresh);
+});
 check('An unreadable, newer or unavailable save is never replaced with a starter tank',()=>{
   for(const json of ['{','{"version":9,"stock":[]}','{"version":2}']){
     let written=false;

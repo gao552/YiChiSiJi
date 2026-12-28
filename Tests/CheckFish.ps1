@@ -16,7 +16,7 @@ try {
     )){
         $name,$width,$height=$case
         $dest=Join-Path $root "$name-$width.png"
-        $run=Start-Process -FilePath $exe -ArgumentList '--render',('"' + $dest + '"'),$width,$height,"test=$name&season=0&stock=7" -WindowStyle Hidden -Wait -PassThru
+        $run=Start-Process -FilePath $exe -ArgumentList '--render',('"' + $dest + '"'),$width,$height,"test=$name&season=0" -WindowStyle Hidden -Wait -PassThru
         $log=Get-Content -LiteralPath "$dest.log" -Encoding UTF8 -Raw
         if($run.ExitCode -ne 0){throw $log}
         $metrics=$log|ConvertFrom-Json

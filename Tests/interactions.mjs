@@ -46,6 +46,7 @@ export async function exercise(state,menu,step,paint,which){
     });
     document.body.append(sheet);await Promise.all(all('img').map(img=>img.decode()));return log;
   }
+  assert(w.fish.map(f=>f.type.name).join(',')==='红白锦鲤,黄金锦鲤'&&w.fish.every(f=>f.growth===0),'two starter koi fry');
   const key='lotus:check:'+Date.now();
   const archive=new Pond.Archive(()=>localStorage,key);
   const restore=()=>new Pond.Archive(()=>localStorage,key).load(w.now);
