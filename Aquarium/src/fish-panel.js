@@ -151,8 +151,8 @@ Pond.FishPanel=(()=>{
       const r=this.record,g=traits(r),t=g.temperament;
       const progress=(glyph,title,label,rate,color)=>`<div class="stat ${color}"><span>${this.icon(glyph)}${title}</span><em>${label}</em>
         <div><i style="width:${rate}%"></i></div></div>`;
-      const remain=Math.max(0,Math.ceil((t.threshold-v.affection)/t.gain));
-      const tip=remain?'再喂 '+remain+' 餐就会认得你。':'把鼠标移到它附近，它会跟过来。';
+      const remain=Math.max(0,Math.ceil((Pond.followThreshold-v.affection)/t.gain));
+      const tip=remain?'再喂 '+remain+' 餐，好感达到 '+Pond.followThreshold+'% 后就会跟随鼠标。':'把鼠标移到它附近，它会跟过来。';
       return progress('growth',v.stage+' · '+cm(v.len10)+' cm','成长 '+v.percent+'%',v.percent,'growth')+
         progress('feed','饥饿度',v.hunger+' / 100',v.hunger,'appetite')+
         progress('heart',v.feeling,'好感 '+v.affection+' / 100',v.affection,'love')+

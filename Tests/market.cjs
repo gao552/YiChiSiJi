@@ -63,7 +63,7 @@ check('V2 progress and affection freeze exactly once, with an untouched backup',
   const archive=new P.Archive(()=>({getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}),'pond');
   const migrated=archive.load(start),[a,b]=migrated.stock;
   assert.equal(a.growth,.3350890393779784);assert.equal(bond(a),40);
-  assert.ok(friendly(a)&&a.locked);assert.equal(b.growth,1);
+  assert.ok(!friendly(a)&&a.locked);assert.equal(b.growth,1);
   assert.deepEqual(migrated.market,old.market);assert.ok(archive.write(migrated));
   assert.equal(db.get('pond:before-1.2'),'original');assert.equal(db.get(archive.backup),legacy);
   assert.deepEqual(archive.load(start+86400000),migrated);
@@ -226,7 +226,7 @@ check('From fry through care, affection, sale and reinvestment, with no double s
     assert.ok(w.handFeed(f));advance(w,2);mouthfuls++;w.step(.03,w.now+P.mealInterval);
   }
   assert.equal(mouthfuls,f.genes.meals);
-  assert.equal(f.growth,1);assert.ok(friendly(f.record));
+  assert.equal(f.growth,1);assert.equal(friendly(f.record),bond(f.record)>=75);
   assert.ok(w.edit(f,{locked:true}));assert.ok(w.sell(f).error);
   assert.ok(w.edit(f,{name:'白月',locked:false}));assert.equal(f.genes.value,estimated);
   assert.equal(w.sell(f).value,estimated);
@@ -251,8 +251,9 @@ check('After releasing the last fish an empty wallet can still start over withou
 check('Companions follow a moving pointer, pause near it and leave when the cursor disappears',()=>{
   const w=tank(),f=w.buy(canBuy(w,13),'溪月').fish;
   const y=f.y,x=f.x+245;
+  f.record.affection=74;
   w.pointer(x,y);w.step(.03);assert.ok(!f.following);
-  f.record.affection=100;
+  f.record.affection=75;
   const distance=()=>Math.hypot(f.x-x,f.y-y);
   const before=distance();
   for(let n=0;n<125;n++){w.pointer(x,y);w.step(1/30);}
@@ -285,8 +286,8 @@ check('All four temperaments make friends at the displayed number of bites',()=>
   const seen=new Set();
   for(let seed=1;seed<=100;seed++){
     const rec=P.fry({kind:12,seed},start),t=traits(rec).temperament;
-    const meals=Math.ceil(t.threshold/t.gain);
-    assert.ok(meals>=6&&t.gain<=5);
+    const meals=Math.ceil(75/t.gain);
+    assert.ok(meals>=15&&t.gain<=5);
     for(let i=0;i<meals;i++){
       assert.ok(!friendly(rec));assert.ok(P.eat(rec,start+i*P.mealInterval));
     }

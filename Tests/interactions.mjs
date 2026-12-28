@@ -161,7 +161,7 @@ export async function exercise(state,menu,step,paint,which){
       skipTo(f.record.last+Pond.mealInterval);
       menu.open('fish');click('inspect@'+index);click('hand');advance(60);
     }
-    for(let n=2;n<Math.ceil(t.threshold/t.gain);n++)anotherMeal();
+    for(let n=2;n<Math.ceil(Pond.followThreshold/t.gain);n++)anotherMeal();
     assert(Pond.friendly(f.record),'recognition after repeated care');
     const x=f.x+w.width*.145,y=f.y;
     for(let i=0;i<100;i++){pointer('move',x,y);step(1/30);}

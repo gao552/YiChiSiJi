@@ -93,11 +93,12 @@ const FishBook=(()=>{
     return {kind,seed};
   }
   const mealInterval=10*60*1000;
+  const followThreshold=75;
   const temperaments=[
-    {label:'亲人',gain:5,threshold:30,range:.62,pace:1.24},
-    {label:'好奇',gain:4,threshold:36,range:.55,pace:1.35},
-    {label:'温和',gain:3,threshold:42,range:.46,pace:1.04},
-    {label:'慢热',gain:3,threshold:50,range:.40,pace:.94}
+    {label:'亲人',gain:5,range:.62,pace:1.24},
+    {label:'好奇',gain:4,range:.55,pace:1.35},
+    {label:'温和',gain:3,range:.46,pace:1.04},
+    {label:'慢热',gain:3,range:.40,pace:.94}
   ];
   const roll=({kind,seed},i)=>mix32(seed+Math.imul(kind+23,0x51ed270b)+Math.imul(i,0x9e3779b9))/4294967296;
   const memo=new WeakMap();
@@ -140,7 +141,7 @@ const FishBook=(()=>{
     rec.affection=Math.min(100,rec.bites*oldGain);
   }
   const bond=rec=>rec.affection;
-  const friendly=rec=>bond(rec)>=traits(rec).temperament.threshold;
+  const friendly=rec=>bond(rec)>=followThreshold;
   // Only appetite recovers with wall time, including time away from the desktop.
   const waitForMeal=(rec,now=Date.now())=>rec.bites?Math.max(0,mealInterval-Math.max(0,now-rec.last)):0;
   const hunger=(rec,now=Date.now())=>Math.floor(100*(mealInterval-waitForMeal(rec,now))/mealInterval);
@@ -167,6 +168,6 @@ const FishBook=(()=>{
       feeling:affection===100?'形影不离':friendly(rec)?'认得你了':affection?'渐渐熟悉':'初次见面'};
   }
   return {categories,types,limit,initialBalance,newSeed,market,offer,traits,nameFor,cleanName,code,cm,
-    fry,migrateCare,mealInterval,waitForMeal,mealCountdown,hunger,eat,bond,friendly,life};
+    fry,migrateCare,mealInterval,waitForMeal,mealCountdown,hunger,eat,bond,followThreshold,friendly,life};
 })();
 if(typeof module!=='undefined')module.exports=FishBook;
