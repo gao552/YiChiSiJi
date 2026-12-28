@@ -4,5 +4,18 @@ html,body,#pond,#water,#life{width:100%;height:100%;margin:0;overflow:hidden;tou
 #pond{position:fixed;inset:0}
 #water,#life{position:absolute;inset:0}
 #life{pointer-events:none}
+/* Only frost the actual strip beneath Explorer. Keep fish, caustics and the
+   season's colours live under the glass, without another full-size canvas. */
+body.glass #pond::after{
+  content:"";position:absolute;inset:auto 0 0;height:var(--glass-height,0px);pointer-events:none;
+  backdrop-filter:blur(9px) saturate(.92) contrast(1.42) brightness(.72);
+  background:linear-gradient(180deg,#fff9d9be 0,#fff9d907 1px,transparent 7px,#113c3512 100%);
+}
+@media (prefers-color-scheme:dark){
+  body.glass #pond::after{
+    backdrop-filter:blur(9px) saturate(1.18) contrast(1.08) brightness(.86);
+    background:linear-gradient(180deg,#ccecdc45 0,transparent 1px,#0a302933 100%);
+  }
+}
 [hidden]{display:none!important}
 #message{position:fixed;z-index:10;left:50%;top:46%;transform:translate(-50%,-50%);background:#152f2ae6;color:#fff7e0;border:1px solid #f9db9855;padding:.7em 1.2em;border-radius:11px;max-width:85%;width:max-content;white-space:pre-wrap;font-size:.9em;line-height:1.65;box-shadow:0 3px 20px #0016113d;pointer-events:none}

@@ -11,6 +11,7 @@ internal sealed class LotusWindow : Form
     readonly DesktopApps catalogue=new();
     readonly LoginStartup startup=new();
     readonly AppUpdates? updates;
+    readonly TaskbarGlass? taskbar;
     readonly NotifyIcon tray;
     readonly Timer pulse=new(){Interval=820};
     readonly List<FileSystemWatcher> watchers=[];
@@ -37,6 +38,7 @@ internal sealed class LotusWindow : Form
             Outcome=2;
         }
         direct=probe==null&&!args.Contains("--window");
+        if(probe==null)taskbar=new TaskbarGlass(view.Send);
         if(probe==null)updates=new AppUpdates(view.Send,view.PrepareUpdate,
             ()=>layer==null?-1:Math.Max(0,Array.FindIndex(Screen.AllScreens,s=>s.DeviceName==screenId)),Close);
         atLogin=direct&&args.Contains(LoginStartup.Switch);
@@ -158,6 +160,7 @@ internal sealed class LotusWindow : Form
             switch(StringField("kind")){
                 case "ready":
                     bubblesOff=StringField("mode")=="off"; ready=true;
+                    taskbar?.Set(m.TryGetProperty("taskbarGlass",out var glass)&&glass.ValueKind==JsonValueKind.True);
                     if(probe==null){SendStartup();updates?.Publish();}
                     if(layer!=null) layer.SendLayout();
                     PublishApps();BuildTray();break;
@@ -167,6 +170,12 @@ internal sealed class LotusWindow : Form
                     BuildTray();break;
                 case "metric":if(probe!=null)Report(m);break;
                 case "getStartup" when probe==null:SendStartup();break;
+                case "setTaskbarGlass" when taskbar!=null:
+                    if(Native.RecentUserInput()&&m.TryGetProperty("enabled",out var on)&&
+                       on.ValueKind is JsonValueKind.True or JsonValueKind.False)taskbar.Set(on.GetBoolean());
+                    else taskbar.Publish();
+                    layer?.SendLayout(changesOnly:true);
+                    break;
                 case "update" when updates!=null:
                     if(Native.RecentUserInput())updates.Command(StringField("action"));
                     else updates.Publish();
@@ -256,7 +265,7 @@ internal sealed class LotusWindow : Form
         applying=true;
         try{
             layer?.Dispose();
-            layer=new DesktopLayer(screen,view,this);screenId=screen.DeviceName;
+            layer=new DesktopLayer(screen,view,this,taskbar);screenId=screen.DeviceName;
             layer.Attach();
             Hide();
             await Task.Delay(220);
@@ -298,8 +307,10 @@ internal sealed class LotusWindow : Form
             if(!ready||applying)return;
             if(loaded&&!atLogin)updates?.Tick();
             ++beat;
-            if(layer!=null&&beat%2==0){
-                layer.VerifyOrder();
+            if(beat%2==0){
+                taskbar?.Refresh();
+                layer?.VerifyOrder();
+                layer?.SendLayout(changesOnly:true);
             }
             long refresh=Interlocked.Read(ref refreshAfter);
             if(!scanning&&refresh!=0&&Environment.TickCount64>refresh&&Interlocked.CompareExchange(ref refreshAfter,0,refresh)==refresh)
@@ -312,6 +323,7 @@ internal sealed class LotusWindow : Form
     {
         if(updates?.Installing==true&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;return;}
         exiting=true;pulse.Stop();
+        taskbar?.Dispose();
         updates?.Dispose();
         SystemEvents.DisplaySettingsChanged-=DisplayChanged;
         foreach(var watch in watchers)watch.Dispose();
@@ -322,7 +334,7 @@ internal sealed class LotusWindow : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if(disposing){tray.ContextMenuStrip?.Dispose();tray.Dispose();pulse.Dispose();}
+        if(disposing){taskbar?.Dispose();tray.ContextMenuStrip?.Dispose();tray.Dispose();pulse.Dispose();}
         base.Dispose(disposing);
     }
     int reports,weatherFrames;bool measured;

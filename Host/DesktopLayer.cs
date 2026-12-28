@@ -82,12 +82,14 @@ internal sealed class DesktopLayer : IDisposable
     public readonly LayerForm Surface=new();
     readonly PondView view;
     readonly Control home;
+    readonly TaskbarGlass? taskbar;
+    (int bottom,int glass)? shelf;
     bool disposed;
     public bool Healthy=>!disposed && Tree.Valid && !Surface.IsDisposed&&Surface.IsHandleCreated&&
         Native.GetParent(Surface.Handle)==Tree.Parent&&Native.IsWindowVisible(Surface.Handle);
-    public DesktopLayer(Screen screen,PondView view,Control home)
+    public DesktopLayer(Screen screen,PondView view,Control home,TaskbarGlass? taskbar)
     {
-        this.view=view;this.home=home;Screen=screen;Tree=DesktopTree.Find();
+        this.view=view;this.home=home;this.taskbar=taskbar;Screen=screen;Tree=DesktopTree.Find();
     }
     public void Attach()
     {
@@ -98,11 +100,17 @@ internal sealed class DesktopLayer : IDisposable
         Surface.PerformLayout();
         SendLayout();
     }
-    public void SendLayout()
+    public void SendLayout(bool changesOnly=false)
     {
         if(disposed)return;
         var box=Screen.Bounds;
-        view.Send(new{kind="layout",desktop=true,width=box.Width,height=box.Height,bottom=box.Bottom-Screen.WorkingArea.Bottom});
+        // The space reserved by Windows and the visible taskbar can differ
+        // while autohide is active. Never blur an empty section of the pond.
+        int bottom=Math.Max(0,box.Bottom-Screen.WorkingArea.Bottom);
+        int glass=taskbar?.BottomHeight(box)??0;
+        if(changesOnly&&shelf==(bottom,glass))return;
+        shelf=(bottom,glass);
+        view.Send(new{kind=changesOnly?"shelf":"layout",desktop=true,width=box.Width,height=box.Height,bottom,glass});
     }
     public void Context()
     {

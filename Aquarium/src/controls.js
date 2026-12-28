@@ -72,6 +72,10 @@ Pond.Controls=(()=>{
          if(!s.host||s.proof||!s.startup.available||!e.isTrusted){this.syncStartup();return;}
          e.target.disabled=true;s.send('setStartup',{enabled:e.target.checked});
        }
+       if(e.target.id==='taskbarGlass'){
+         if(!s.host||s.proof||!s.taskbar.ready||!e.isTrusted){this.syncTaskbar();return;}
+         e.target.disabled=true;s.send('setTaskbarGlass',{enabled:e.target.checked});
+       }
        if(e.target.id==='autoUpdate'){
          if(!s.host||s.proof||!s.updates.packaged||!e.isTrusted){this.syncUpdates();return;}
          e.target.disabled=true;s.send('setAutoUpdate',{enabled:e.target.checked});
@@ -133,7 +137,7 @@ Pond.Controls=(()=>{
      this.body.innerHTML=this.content();
      $('#foot').innerHTML=this.tab==='fish'?this.fish.footer():this.tab==='apps'?'':
        deskButton+button('close','完成','check','primary');
-     if(this.tab==='settings')this.syncUpdates();
+     if(this.tab==='settings'){this.syncTaskbar();this.syncUpdates();}
      this.body.scrollTop=scroll;this.clock();
    }
    phase(){
@@ -169,6 +173,12 @@ Pond.Controls=(()=>{
      input.checked=enabled;input.disabled=!available;
      $('#startupHint').textContent=hint;
    }
+   syncTaskbar(){
+     const input=$('#taskbarGlass');
+     if(!input)return;
+     input.checked=this.s.prefs.taskbarGlass;input.disabled=!this.s.taskbar.ready;
+     $('#taskbarHint').textContent=this.s.taskbar.hint;
+   }
    syncUpdates(){
      const input=$('#autoUpdate');
      if(!input)return;
@@ -202,10 +212,12 @@ Pond.Controls=(()=>{
          this.slider('bubbleSize','大小',55,160)+this.slider('bubbleSpeed','漂流速度',10,250)+this.slider('opacity','不透明度',25,100);
      }
      const login=this.s.startup;
-     const startup=host?section('启动')+
+     const startup=host?section('桌面')+
        '<label class="switch"><span>开机自启</span><input id="loginStartup" type="checkbox" aria-describedby="startupHint"'+
        (login.enabled?' checked':'')+(login.available?'':' disabled')+'><i></i></label>'+
-       '<p id="startupHint" class="note" aria-live="polite">'+esc(login.hint)+'</p>':'';
+       '<p id="startupHint" class="note" aria-live="polite">'+esc(login.hint)+'</p>'+
+       '<label class="switch"><span>磨砂任务栏</span><input id="taskbarGlass" type="checkbox" aria-describedby="taskbarHint"><i></i></label>'+
+       '<p id="taskbarHint" class="note" role="status"></p>':'';
      const updates=host?section('版本更新','<small id="buildVersion"></small>')+
        '<div class="updateRow"><p id="updateStatus" class="note" role="status"></p>'+button('update','检查更新','','lineBtn')+'</div>'+
        '<progress id="updateProgress" aria-label="下载进度" max="100" hidden></progress>'+

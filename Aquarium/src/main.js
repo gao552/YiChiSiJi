@@ -57,9 +57,10 @@
    let season=prefs.season===-1?Pond.nowSeason():prefs.season===-2?1:prefs.season;
    const climate=new Pond.Climate(season,prefs.duration,proof?3846:Math.floor(Math.random()*2147483647));
    let cycleTime=0,last=0,acc=0,elapsedSim=0,active=true,nextClock=0,frameCount=0;
-   let nativeH=0,bottom=0;
+   let nativeH=0,bottom=0,glassHeight=0;
    const state={prefs,climate,world,canvas,renderer,effects,bubbles,host,engine,toast,send,dirty,save,proof,
      startup:{enabled:false,available:false,hint:'正在读取 Windows 启动项…'},
+     taskbar:{ready:false,hint:'正在读取任务栏…'},
      updates:{version:'',status:'正在读取版本…',action:'wait',automatic:false,packaged:false,percent:-1},
      get season(){return season;},get desktop(){return desktop;},get portrait(){return shape;},
      choose,arrange,size,highlight,setMode,reveal};
@@ -74,11 +75,16 @@
      climate.set(season,prefs.duration);
      dirty();menu?.update();
    }
+   function syncGlass(){
+     const visible=desktop&&state.taskbar.ready&&prefs.taskbarGlass&&glassHeight>0;
+     document.body.classList.toggle('glass',visible);
+     document.documentElement.style.setProperty('--glass-height',(visible?glassHeight*innerHeight/nativeH:0)+'px');
+   }
    function placeIcons(){
      const sy=innerHeight/(nativeH||innerHeight);
      bubbles.bottom=bottom*sy;
      document.documentElement.style.setProperty('--shelf',bubbles.bottom+'px');
-     bubbles.resize();
+     syncGlass();bubbles.resize();
    }
    async function size(){
      const w=Math.max(1,$('#pond').clientWidth),h=Math.max(1,innerHeight),density=devicePixelRatio||1;
@@ -137,15 +143,24 @@
          if(proof&&finishLocal)finishLocal();
          break;
        case 'layout':
-         desktop=!!data.desktop;nativeH=+data.height;bottom=+data.bottom||0;
+         desktop=!!data.desktop;nativeH=+data.height;bottom=+data.bottom||0;glassHeight=+data.glass||0;
          document.body.classList.toggle('desktop',desktop);
          placeIcons();menu?.update();menu?.close();break;
+       case 'shelf':
+         glassHeight=+data.glass||0;
+         if(bottom!==data.bottom){bottom=data.bottom;placeIcons();}else syncGlass();
+         break;
        case 'visibility':covered=!!data.covered;last=0;world.pointer();break;
        case 'startup':
          state.startup={enabled:!!data.enabled,available:!!data.available,hint:String(data.hint||'')};
          menu?.syncStartup();
          if(data.message)toast(String(data.message));
          break;
+       case 'taskbarGlass':
+         if(isolated)break;
+         state.taskbar={ready:true,hint:String(data.hint||'')};
+         if(prefs.taskbarGlass!==!!data.enabled){prefs.taskbarGlass=!!data.enabled;save();}
+         syncGlass();menu?.syncTaskbar();break;
        case 'updates':
          state.updates=data;menu?.syncUpdates();break;
        case 'note':toast(String(data.text));break;
@@ -261,7 +276,7 @@
      for(const p of window.pondQueue||[])window.wallpaperPropertyListener.applyUserProperties(p);
      if(archive?.blocked)toast('无法读取原鱼池，已保留旧存档，本次改动不会写入。',6500);
      else if(!isolated)save();
-     paint(.01);send('ready',{mode:prefs.apps});requestAnimationFrame(tick);
+     paint(.01);send('ready',{mode:prefs.apps,taskbarGlass:prefs.taskbarGlass});requestAnimationFrame(tick);
    } else {
      if(query.get('icons')==='local'&&host){
        await new Promise(resolve=>{finishLocal=resolve;send('getIcons');});

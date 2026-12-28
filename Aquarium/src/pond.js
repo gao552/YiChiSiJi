@@ -48,7 +48,7 @@ const Pond = (() => {
     const rng=randomSeed(salt);
     return {
       version:saveVersion,season:1,cycle:180,duration:30,water:.50,light:1,sharpness:.25,particles:1,speed:1,zoom:1,frames:30,quality:1,
-      fishNames:false,clock:false,apps:'auto',bubbleSize:1,bubbleSpeed:1,opacity:.86,feedOnClick:true,
+      fishNames:false,clock:false,apps:'auto',bubbleSize:1,bubbleSpeed:1,opacity:.86,feedOnClick:true,taskbarGlass:true,
       market:market(null,salt),
       stock:defaultStock.map(kind=>fry({kind,seed:floor(rng()*4294967295)+1},now))
     };
@@ -62,7 +62,7 @@ const Pond = (() => {
     o.season=Math.round(o.season);
     if ([24,30,45,60].includes(raw.frames)) o.frames=raw.frames;
     if (['auto','all','off','sparse'].includes(raw.apps)) o.apps=raw.apps;
-    for(const key of ['clock','fishNames','feedOnClick']) if (typeof raw[key]==='boolean') o[key]=raw[key];
+    for(const key of ['clock','fishNames','feedOnClick','taskbarGlass']) if (typeof raw[key]==='boolean') o[key]=raw[key];
     if(raw.version>=2)o.market=market(raw.market);
     if (Array.isArray(raw.stock)) o.stock=raw.stock.filter(x=>x&&Number.isInteger(x.kind)&&types[x.kind]).slice(0,limit).map((x,i)=>{
       const rec=fry({kind:x.kind,seed:x.seed>>>0||i+23},now,x.name);
